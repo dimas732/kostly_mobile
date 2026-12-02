@@ -125,7 +125,7 @@ class _HomeScreenState extends State<HomeScreen> {
       const Center(
         child: Text(
           'Halaman Cari / Explore',
-          style: TextStyle(fontSize: 16, color: Colors.grey),
+          style: TextStyle(fontSize: 14, color: Colors.grey),
         ),
       ),
       const WishlistScreen(),
@@ -316,7 +316,7 @@ class _HomeScreenState extends State<HomeScreen> {
         children: [
           // 1. Header (Judul & Notifikasi & Logout)
           Padding(
-            padding: const EdgeInsets.fromLTRB(20, 16, 20, 12),
+            padding: const EdgeInsets.fromLTRB(20, 12, 20, 24),
             child: Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
@@ -377,7 +377,7 @@ class _HomeScreenState extends State<HomeScreen> {
 
           // 2. Search Bar (ketuk untuk membuka halaman pencarian & filter)
           Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 20),
+            padding: const EdgeInsets.symmetric(horizontal: 12),
             child: InkWell(
               onTap: _openSearch,
               borderRadius: BorderRadius.circular(24),
@@ -385,8 +385,15 @@ class _HomeScreenState extends State<HomeScreen> {
                 height: 48,
                 padding: const EdgeInsets.symmetric(horizontal: 14),
                 decoration: BoxDecoration(
-                  color: Colors.grey[100],
+                  color: Colors.white,
                   borderRadius: BorderRadius.circular(24),
+                  boxShadow: [
+                    BoxShadow(
+                      color: Colors.black.withOpacity(0.06),
+                      blurRadius: 12,
+                      offset: const Offset(0, 4),
+                    ),
+                  ],
                 ),
                 child: Row(
                   children: [
@@ -421,10 +428,18 @@ class _HomeScreenState extends State<HomeScreen> {
                         ),
                       )
                     else
-                      const Icon(
-                        Icons.tune_rounded,
-                        size: 20,
-                        color: Colors.grey,
+                      Container(
+                        width: 36,
+                        height: 36,
+                        decoration: const BoxDecoration(
+                          color: Color(0xFFEEF3FF),
+                          shape: BoxShape.circle,
+                        ),
+                        child: const Icon(
+                          Icons.tune_rounded,
+                          size: 20,
+                          color: Color(0xFF1A82FF),
+                        ),
                       ),
                   ],
                 ),
@@ -432,31 +447,58 @@ class _HomeScreenState extends State<HomeScreen> {
             ),
           ),
 
-          const SizedBox(height: 16),
+          const SizedBox(height: 14),
 
           // 3. Category Filter Chips (terhubung dengan filter tipe kos)
           SizedBox(
             height: 38,
             child: ListView.builder(
               scrollDirection: Axis.horizontal,
-              padding: const EdgeInsets.symmetric(horizontal: 20),
+              padding: const EdgeInsets.symmetric(horizontal: 12),
               itemCount: _categories.length,
               itemBuilder: (context, index) {
                 final category = _categories[index];
                 final isSelected = _filter.type == category;
+                final Color categoryColor = switch (category) {
+                  'Putra' => const Color(0xFFD9EEFF),
+                  'Putri' => const Color(0xFFFBE4E7),
+                  'Campur' => const Color(0xFFEAEAF3),
+                  _ => const Color(0xFFF0F1F3),
+                };
 
                 return Padding(
-                  padding: const EdgeInsets.only(right: 10),
+                  padding: const EdgeInsets.only(right:6),
                   child: ChoiceChip(
-                    label: Text(category),
+                    label: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        if (category != 'Semua') ...[
+                          Icon(
+                            category == 'Putra'
+                                ? Icons.man_rounded
+                                : category == 'Putri'
+                                ? Icons.woman_rounded
+                                : Icons.people_alt_rounded,
+                            size: 17,
+                            color: isSelected
+                                ? Colors.white
+                                : category == 'Putra'
+                                ? const Color(0xFF22759C)
+                                : category == 'Putri'
+                                ? const Color(0xFFB83F50)
+                                : const Color(0xFF343A40),
+                          ),
+                          const SizedBox(width: 2),
+                        ],
+                        Text(category),
+                      ],
+                    ),
                     selected: isSelected,
-                    selectedColor: AppTheme.primaryBlue,
-                    backgroundColor: Colors.grey[200],
+                    selectedColor: const Color(0xFF1A82FF),
+                    backgroundColor: categoryColor,
                     labelStyle: TextStyle(
-                      color: isSelected ? Colors.white : Colors.grey[700],
-                      fontWeight: isSelected
-                          ? FontWeight.bold
-                          : FontWeight.normal,
+                      color: isSelected ? Colors.white : const Color(0xFF343A40),
+                      fontWeight: FontWeight.w600,
                       fontSize: 13,
                     ),
                     shape: RoundedRectangleBorder(
