@@ -144,6 +144,48 @@ Beberapa hal yang perlu diperhatikan:
 Pengguna diharapkan membaca ketentuan penggunaan yang berlaku.
 ''',
     ),
+    HelpArticle(
+      category: 'Pengelolaan Kos',
+      question: 'Bagaimana cara menghapus informasi kos yang sudah tidak disewakan?',
+      icon: Icons.delete_outline,
+      audience: 'Pemilik Kos',
+      content: '''
+Jika kos sudah tidak disewakan, pemilik perlu memastikan informasi yang ditampilkan di Kostly tidak menyesatkan calon penyewa.
+
+Berikut hal yang dapat dilakukan:
+
+1. Login menggunakan akun Pemilik Kos.
+2. Buka menu pengelolaan kos.
+3. Pilih properti yang sudah tidak disewakan.
+4. Periksa apakah tersedia fitur untuk menghapus atau menonaktifkan informasi kos.
+5. Ikuti petunjuk yang tersedia untuk menyelesaikan perubahan.
+
+Jika fitur penghapusan belum tersedia, hubungi pihak pengelola Kostly untuk mendapatkan bantuan.
+
+Pastikan informasi kos selalu sesuai dengan kondisi sebenarnya.
+''',
+    ),
+    HelpArticle(
+      category: 'Keamanan dan Kebijakan',
+      question: 'Apa yang harus dilakukan jika informasi kos digunakan tanpa izin?',
+      icon: Icons.security_outlined,
+      audience: 'Pemilik Kos',
+      content: '''
+Penggunaan informasi kos tanpa izin dapat merugikan pemilik properti dan menimbulkan kesalahpahaman bagi calon penyewa.
+
+Berikut langkah yang dapat dilakukan:
+
+1. Periksa informasi yang digunakan tanpa izin.
+2. Dokumentasikan bukti berupa tangkapan layar atau tautan informasi terkait.
+3. Pastikan informasi tersebut benar-benar berkaitan dengan properti milik kamu.
+4. Laporkan kejadian kepada pihak pengelola Kostly.
+5. Sertakan bukti pendukung agar laporan dapat ditindaklanjuti.
+
+Jangan membagikan informasi pribadi atau data sensitif kepada pihak yang tidak dikenal.
+
+Pastikan informasi properti yang dipublikasikan tetap berada dalam pengawasan pemilik yang bersangkutan.
+''',
+    ),
   ];
 
   List<HelpArticle> get filteredArticles {
