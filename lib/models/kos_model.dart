@@ -6,7 +6,7 @@ class KosModel {
   final String address;
   final String description;
   final int rentPrice;
-  final String status;
+  final String status; // 'available' atau 'full'
   final String type;
   final String userId;
   final DateTime? createdAt;
@@ -15,13 +15,17 @@ class KosModel {
   final int airCost;
   final int wifiCost;
 
-  // Field baru untuk form 3 tahap, fasilitas terpisah & ketersediaan kamar
+  // Field form 3 tahap, fasilitas terpisah & ketersediaan kamar
   final bool includeListrik;
   final List<String> fasilitasKamar;
   final List<String> fasilitasArea;
   final int totalKamar;
   final int kamarTersedia;
   final String? ukuranKamar;
+
+  // Field verifikasi admin via Telegram
+  final String verificationStatus; // 'pending', 'approved', 'rejected'
+  final bool telegramNotified;
 
   const KosModel({
     required this.id,
@@ -43,6 +47,8 @@ class KosModel {
     this.totalKamar = 0,
     this.kamarTersedia = 0,
     this.ukuranKamar,
+    this.verificationStatus = 'pending',
+    this.telegramNotified = false,
   });
 
   // Helper otomatis untuk dashboard pemilik kos: Total, Penuh, Tersedia
@@ -71,6 +77,8 @@ class KosModel {
     int? totalKamar,
     int? kamarTersedia,
     String? ukuranKamar,
+    String? verificationStatus,
+    bool? telegramNotified,
   }) {
     return KosModel(
       id: id ?? this.id,
@@ -92,6 +100,8 @@ class KosModel {
       totalKamar: totalKamar ?? this.totalKamar,
       kamarTersedia: kamarTersedia ?? this.kamarTersedia,
       ukuranKamar: ukuranKamar ?? this.ukuranKamar,
+      verificationStatus: verificationStatus ?? this.verificationStatus,
+      telegramNotified: telegramNotified ?? this.telegramNotified,
     );
   }
 
@@ -154,6 +164,10 @@ class KosModel {
       totalKamar: parseInt(data['total_kamar']),
       kamarTersedia: parseInt(data['kamar_tersedia']),
       ukuranKamar: data['ukuran_kamar']?.toString(),
+      // Fallback 'approved' jika data lama di Firestore belum punya field ini
+      verificationStatus:
+      (data['verification_status'] ?? 'approved').toString(),
+      telegramNotified: data['telegram_notified'] == true,
     );
   }
 
@@ -184,6 +198,8 @@ class KosModel {
       'kamar_tersedia': kamarTersedia,
       if (ukuranKamar != null && ukuranKamar!.trim().isNotEmpty)
         'ukuran_kamar': ukuranKamar!.trim(),
+      'verification_status': verificationStatus,
+      'telegram_notified': telegramNotified,
     };
   }
 }

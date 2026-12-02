@@ -6,20 +6,21 @@ class FirestoreService {
   final FirebaseFirestore _db = FirebaseFirestore.instance;
   final FirebaseAuth _auth = FirebaseAuth.instance;
 
-  // 1. Ambil SELURUH daftar kos (Digunakan untuk Halaman Utama Pencari / HomeScreen)
+  // 1. Ambil daftar kos YANG SUDAH DISETUJUI ADMIN (Digunakan untuk HomeScreen Pencari)
   Stream<List<KosModel>> getDaftarKos() {
     return _db
         .collection('kos')
+        .where('verification_status', isEqualTo: 'approved')
         .snapshots()
         .map((snapshot) => snapshot.docs.map((doc) {
       return KosModel.fromFirestore(
-        doc.data() as Map<String, dynamic>,
+        doc.data(),
         doc.id,
       );
     }).toList());
   }
 
-  // 2. Ambil daftar kos KHUSUS milik owner yang sedang login (Digunakan untuk AdminScreen)
+  // 2. Ambil daftar kos KHUSUS milik owner yang sedang login (termasuk pending / rejected)
   Stream<List<KosModel>> getDaftarKosByOwner() {
     final String? currentUserId = _auth.currentUser?.uid;
 
@@ -33,13 +34,13 @@ class FirestoreService {
         .snapshots()
         .map((snapshot) => snapshot.docs.map((doc) {
       return KosModel.fromFirestore(
-        doc.data() as Map<String, dynamic>,
+        doc.data(),
         doc.id,
       );
     }).toList());
   }
 
-  // 3. Cari daftar kos berdasarkan nama atau lokasi (Digunakan untuk Fitur Search di HomeScreen)
+  // 3. Cari daftar kos berdasarkan nama atau lokasi (otomatis memakai kos yang approved)
   Stream<List<KosModel>> searchDaftarKos(String query) {
     return getDaftarKos().map((daftarKos) {
       final lowercaseQuery = query.toLowerCase();
@@ -50,13 +51,15 @@ class FirestoreService {
     });
   }
 
-  // 4. Tambah Kos Baru (Otomatis menyertakan user_id pemilik saat ini)
+  // 4. Tambah Kos Baru (otomatis berstatus 'pending' untuk diverifikasi admin via Telegram)
   Future<void> addKost(KosModel kos) async {
     final String? currentUserId = _auth.currentUser?.uid;
     if (currentUserId == null) return;
 
     final Map<String, dynamic> dataKos = kos.toFirestore();
     dataKos['user_id'] = currentUserId;
+    dataKos['verification_status'] = 'pending';
+    dataKos['telegram_notified'] = false;
     dataKos['created_at'] = kos.createdAt != null
         ? Timestamp.fromDate(kos.createdAt!)
         : FieldValue.serverTimestamp();
@@ -69,7 +72,7 @@ class FirestoreService {
     final String? currentUserId = _auth.currentUser?.uid;
     if (currentUserId == null) return;
 
-    Map<String, dynamic> dataKos = kos.toFirestore();
+    final Map<String, dynamic> dataKos = kos.toFirestore();
     dataKos['user_id'] = currentUserId; // Pastikan user_id tetap terikat pada owner aktif
 
     await _db.collection('kos').doc(kos.id).update(dataKos);
@@ -90,7 +93,6 @@ class FirestoreService {
       return Stream.value([]);
     }
 
-    // Menggunakan FieldPath.documentId untuk mencocokkan ID dokumen kos
     return _db
         .collection('kos')
         .where(FieldPath.documentId, whereIn: favoriteIds)
@@ -111,12 +113,10 @@ class FirestoreService {
     final userDocRef = _db.collection('users').doc(currentUserId);
 
     if (isCurrentlyFavorite) {
-      // Jika sudah favorit, hapus dari array 'favorites'
       await userDocRef.update({
         'favorites': FieldValue.arrayRemove([kosId])
       });
     } else {
-      // Jika belum, tambahkan ke array 'favorites'
       await userDocRef.update({
         'favorites': FieldValue.arrayUnion([kosId])
       });
