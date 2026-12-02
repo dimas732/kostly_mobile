@@ -1,15 +1,20 @@
 import 'dart:convert';
+import 'dart:typed_data';
+
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
-import '../models/kos_model.dart';
-import '../services/firestore_service.dart';
+
 import '../core/app_theme.dart'; // Sesuaikan path folder app_theme.dart jika berbeda
+import '../models/kos_model.dart';
+import '../services/cloudinary_service.dart';
+import '../services/firestore_service.dart';
 
 class AddEditKosScreen extends StatefulWidget {
   final KosModel? kost;
+  final bool resubmit;
 
-  const AddEditKosScreen({super.key, this.kost});
+  const AddEditKosScreen({super.key, this.kost, this.resubmit = false});
 
   @override
   State<AddEditKosScreen> createState() => _AddEditKosScreenState();
@@ -17,6 +22,7 @@ class AddEditKosScreen extends StatefulWidget {
 
 class _AddEditKosScreenState extends State<AddEditKosScreen> {
   final FirestoreService _firestoreService = FirestoreService();
+  final CloudinaryService _cloudinaryService = CloudinaryService();
   final ImagePicker _picker = ImagePicker();
 
   int _currentStep = 0; // 0: Data Kos, 1: Kamar Kos, 2: Foto Kos
@@ -65,8 +71,10 @@ class _AddEditKosScreenState extends State<AddEditKosScreen> {
   ];
   late Set<String> _selectedFasilitasKamar;
 
-  // --- STAGE 3: UPLOAD MULTIPLE IMAGES (BASE64) ---
-  late List<String> _imagesBase64;
+  // --- STAGE 3: FOTO LAMA & FOTO BARU (CLOUDINARY) ---
+  late List<String> _existingImages;
+  final List<XFile> _newPickedFiles = [];
+  final Map<String, Uint8List> _previewBytesCache = {};
 
   @override
   void initState() {
@@ -85,7 +93,9 @@ class _AddEditKosScreenState extends State<AddEditKosScreen> {
     _selectedFasilitasArea = Set<String>.from(kos?.fasilitasArea ?? const []);
 
     _totalKamarController = TextEditingController(
-      text: (kos != null && kos.totalKamar > 0) ? kos.totalKamar.toString() : '',
+      text: (kos != null && kos.totalKamar > 0)
+          ? kos.totalKamar.toString()
+          : '',
     );
     _kamarTersediaController = TextEditingController(
       text: kos != null ? kos.kamarTersedia.toString() : '',
@@ -102,7 +112,7 @@ class _AddEditKosScreenState extends State<AddEditKosScreen> {
     }
     _selectedFasilitasKamar = Set<String>.from(existingKamar);
 
-    _imagesBase64 = List<String>.from(kos?.images ?? const []);
+    _existingImages = List<String>.from(kos?.images ?? const []);
   }
 
   @override
@@ -117,6 +127,8 @@ class _AddEditKosScreenState extends State<AddEditKosScreen> {
     super.dispose();
   }
 
+  int get _totalSelectedImages => _existingImages.length + _newPickedFiles.length;
+
   void _showMessage(String message) {
     if (!mounted) return;
     ScaffoldMessenger.of(context)
@@ -130,13 +142,19 @@ class _AddEditKosScreenState extends State<AddEditKosScreen> {
         _showMessage('Nama kos wajib diisi.');
         return false;
       }
+      if (_alamatController.text.trim().isEmpty) {
+        _showMessage('Alamat kos wajib diisi.');
+        return false;
+      }
       final harga = int.tryParse(_hargaController.text.trim()) ?? 0;
       if (harga <= 0) {
         _showMessage('Masukkan harga sewa per bulan yang valid.');
         return false;
       }
       if (_isIncludeListrik == null) {
-        _showMessage('Pilih apakah harga sewa sudah termasuk listrik atau tidak.');
+        _showMessage(
+          'Pilih apakah harga sewa sudah termasuk listrik atau tidak.',
+        );
         return false;
       }
     } else if (step == 1) {
@@ -184,7 +202,7 @@ class _AddEditKosScreenState extends State<AddEditKosScreen> {
   Future<void> _pickMultipleImages() async {
     if (_isPickingImages || _isSaving) return;
 
-    final remaining = _maxImages - _imagesBase64.length;
+    final remaining = _maxImages - _totalSelectedImages;
     if (remaining <= 0) {
       _showMessage('Maksimal $_maxImages foto per kos.');
       return;
@@ -194,27 +212,22 @@ class _AddEditKosScreenState extends State<AddEditKosScreen> {
 
     try {
       final pickedFiles = await _picker.pickMultiImage(
-        imageQuality: 55,
-        maxWidth: 1024,
-        maxHeight: 1024,
+        imageQuality: 65,
+        maxWidth: 1280,
+        maxHeight: 1280,
       );
 
       if (pickedFiles.isEmpty) return;
 
       final selectedFiles = pickedFiles.take(remaining).toList();
-      final List<String> encodedList = [];
-
       for (final file in selectedFiles) {
         final bytes = await file.readAsBytes();
-        final base64Str = base64Encode(bytes);
-        final lower = file.path.toLowerCase();
-        final mime = lower.endsWith('.png') ? 'image/png' : 'image/jpeg';
-        encodedList.add('data:$mime;base64,$base64Str');
+        _previewBytesCache[file.path] = bytes;
       }
 
       if (!mounted) return;
       setState(() {
-        _imagesBase64.addAll(encodedList);
+        _newPickedFiles.addAll(selectedFiles);
       });
 
       if (pickedFiles.length > remaining) {
@@ -231,10 +244,18 @@ class _AddEditKosScreenState extends State<AddEditKosScreen> {
     }
   }
 
-  void _removeImageAt(int index) {
+  void _removeExistingImageAt(int index) {
     if (_isSaving) return;
     setState(() {
-      _imagesBase64.removeAt(index);
+      _existingImages.removeAt(index);
+    });
+  }
+
+  void _removeNewFileAt(int index) {
+    if (_isSaving) return;
+    setState(() {
+      final removed = _newPickedFiles.removeAt(index);
+      _previewBytesCache.remove(removed.path);
     });
   }
 
@@ -257,6 +278,19 @@ class _AddEditKosScreenState extends State<AddEditKosScreen> {
     setState(() => _isSaving = true);
 
     try {
+      List<String> uploadedUrls = const [];
+      if (_newPickedFiles.isNotEmpty) {
+        uploadedUrls = await _cloudinaryService.uploadMultipleImages(
+          _newPickedFiles,
+          folder: 'kost_ly',
+        );
+      }
+
+      final List<String> finalImages = [
+        ..._existingImages,
+        ...uploadedUrls,
+      ];
+
       final harga = int.parse(_hargaController.text.trim());
       final totalKamar = int.parse(_totalKamarController.text.trim());
       final kamarTersedia = int.parse(_kamarTersediaController.text.trim());
@@ -270,6 +304,12 @@ class _AddEditKosScreenState extends State<AddEditKosScreen> {
 
       final kosModel = KosModel(
         id: widget.kost?.id ?? '',
+        verificationStatus: (widget.kost == null || widget.resubmit)
+            ? 'pending'
+            : widget.kost!.verificationStatus,
+        telegramNotified: (widget.kost == null || widget.resubmit)
+            ? false
+            : widget.kost!.telegramNotified,
         name: _namaKosController.text.trim(),
         address: _alamatController.text.trim(),
         description: _deskripsiController.text.trim(),
@@ -280,7 +320,7 @@ class _AddEditKosScreenState extends State<AddEditKosScreen> {
             ? widget.kost!.userId
             : currentUser.uid,
         createdAt: widget.kost?.createdAt ?? DateTime.now(),
-        images: List<String>.from(_imagesBase64),
+        images: finalImages,
         listrikCost: widget.kost?.listrikCost ?? 0,
         airCost: widget.kost?.airCost ?? 0,
         wifiCost: widget.kost?.wifiCost ?? 0,
@@ -296,14 +336,16 @@ class _AddEditKosScreenState extends State<AddEditKosScreen> {
 
       if (widget.kost == null) {
         await _firestoreService.addKost(kosModel);
+      } else if (widget.resubmit) {
+        await _firestoreService.resubmit(kosModel);
       } else {
         await _firestoreService.updateKost(kosModel);
       }
 
       if (!mounted) return;
       _showMessage(
-        widget.kost == null
-            ? 'Data kos berhasil ditambahkan!'
+        (widget.kost == null || widget.resubmit)
+            ? 'Kos tersimpan. Pengajuan masuk antrean Telegram.'
             : 'Perubahan data kos berhasil disimpan!',
       );
       Navigator.of(context).pop(true);
@@ -319,7 +361,6 @@ class _AddEditKosScreenState extends State<AddEditKosScreen> {
   @override
   Widget build(BuildContext context) {
     final isEdit = widget.kost != null;
-    // Mengambil primary color dari tema aktif (AppTheme) secara aman
     final Color primaryBlue = AppTheme.primaryBlue;
     final Color lightTheme = primaryBlue.withValues(alpha: 0.12);
 
@@ -671,20 +712,24 @@ class _AddEditKosScreenState extends State<AddEditKosScreen> {
   }
 
   Widget _buildStage3FotoKos(Color primaryBlue) {
+    final totalTiles = _existingImages.length + _newPickedFiles.length;
+
     return _buildCard(
-      title: 'Upload Foto Kos (Multiple)',
+      title: 'Upload Foto Kos ke Cloudinary',
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text(
-            'Pilih beberapa foto sekaligus dari perangkatmu (maksimal $_maxImages foto).',
+            'Pilih beberapa foto sekaligus (maksimal $_maxImages foto). Foto baru akan di-upload ke Cloudinary saat tombol Simpan Kos ditekan.',
             style: TextStyle(fontSize: 13, color: Colors.grey.shade600),
           ),
           const SizedBox(height: 14),
           SizedBox(
             width: double.infinity,
             child: OutlinedButton.icon(
-              onPressed: (_isPickingImages || _isSaving) ? null : _pickMultipleImages,
+              onPressed: (_isPickingImages || _isSaving)
+                  ? null
+                  : _pickMultipleImages,
               icon: _isPickingImages
                   ? SizedBox(
                 width: 16,
@@ -694,11 +739,11 @@ class _AddEditKosScreenState extends State<AddEditKosScreen> {
                   color: primaryBlue,
                 ),
               )
-                  : Icon(Icons.add_photo_alternate_outlined, color: primaryBlue),
+                  : Icon(Icons.cloud_upload_outlined, color: primaryBlue),
               label: Text(
                 _isPickingImages
                     ? 'Memproses foto...'
-                    : 'Pilih Banyak Foto (${_imagesBase64.length}/$_maxImages)',
+                    : 'Pilih Banyak Foto ($_totalSelectedImages/$_maxImages)',
                 style: TextStyle(color: primaryBlue, fontWeight: FontWeight.w600),
               ),
               style: OutlinedButton.styleFrom(
@@ -709,7 +754,7 @@ class _AddEditKosScreenState extends State<AddEditKosScreen> {
             ),
           ),
           const SizedBox(height: 14),
-          if (_imagesBase64.isEmpty)
+          if (totalTiles == 0)
             Container(
               width: double.infinity,
               padding: const EdgeInsets.all(24),
@@ -733,21 +778,26 @@ class _AddEditKosScreenState extends State<AddEditKosScreen> {
             GridView.builder(
               shrinkWrap: true,
               physics: const NeverScrollableScrollPhysics(),
-              itemCount: _imagesBase64.length,
+              itemCount: totalTiles,
               gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
                 crossAxisCount: 3,
                 crossAxisSpacing: 8,
                 mainAxisSpacing: 8,
               ),
-              itemBuilder: (context, index) =>
-                  _buildImageTile(_imagesBase64[index], index),
+              itemBuilder: (context, index) {
+                if (index < _existingImages.length) {
+                  return _buildExistingImageTile(_existingImages[index], index);
+                }
+                final newIndex = index - _existingImages.length;
+                return _buildNewFileTile(_newPickedFiles[newIndex], newIndex, primaryBlue);
+              },
             ),
         ],
       ),
     );
   }
 
-  Widget _buildImageTile(String imageStr, int index) {
+  Widget _buildExistingImageTile(String imageStr, int index) {
     Widget preview;
 
     if (imageStr.startsWith('http://') || imageStr.startsWith('https://')) {
@@ -778,10 +828,72 @@ class _AddEditKosScreenState extends State<AddEditKosScreen> {
           child: SizedBox.expand(child: preview),
         ),
         Positioned(
+          bottom: 4,
+          left: 4,
+          child: Container(
+            padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+            decoration: BoxDecoration(
+              color: Colors.black54,
+              borderRadius: BorderRadius.circular(6),
+            ),
+            child: const Text(
+              'Tersimpan',
+              style: TextStyle(fontSize: 10, color: Colors.white),
+            ),
+          ),
+        ),
+        Positioned(
           top: 4,
           right: 4,
           child: GestureDetector(
-            onTap: () => _removeImageAt(index),
+            onTap: () => _removeExistingImageAt(index),
+            child: Container(
+              padding: const EdgeInsets.all(4),
+              decoration: const BoxDecoration(
+                color: Colors.black54,
+                shape: BoxShape.circle,
+              ),
+              child: const Icon(Icons.close, size: 15, color: Colors.white),
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildNewFileTile(XFile file, int index, Color primaryBlue) {
+    final Uint8List? bytes = _previewBytesCache[file.path];
+
+    return Stack(
+      children: [
+        ClipRRect(
+          borderRadius: BorderRadius.circular(10),
+          child: SizedBox.expand(
+            child: bytes != null
+                ? Image.memory(bytes, fit: BoxFit.cover)
+                : const Center(child: Icon(Icons.image)),
+          ),
+        ),
+        Positioned(
+          bottom: 4,
+          left: 4,
+          child: Container(
+            padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+            decoration: BoxDecoration(
+              color: primaryBlue.withValues(alpha: 0.88),
+              borderRadius: BorderRadius.circular(6),
+            ),
+            child: const Text(
+              'Baru',
+              style: TextStyle(fontSize: 10, color: Colors.white),
+            ),
+          ),
+        ),
+        Positioned(
+          top: 4,
+          right: 4,
+          child: GestureDetector(
+            onTap: () => _removeNewFileAt(index),
             child: Container(
               padding: const EdgeInsets.all(4),
               decoration: const BoxDecoration(
@@ -914,7 +1026,9 @@ class _AddEditKosScreenState extends State<AddEditKosScreen> {
                   ),
                 )
                     : Text(
-                  isLastStep ? 'Simpan Kos' : 'Berikutnya',
+                  isLastStep
+                      ? (widget.resubmit ? 'Ajukan Ulang' : 'Simpan Kos')
+                      : 'Berikutnya',
                   style: const TextStyle(
                     color: Colors.white,
                     fontWeight: FontWeight.bold,

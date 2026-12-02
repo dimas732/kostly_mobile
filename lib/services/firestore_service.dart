@@ -1,25 +1,125 @@
+import 'dart:async';
+
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
+
 import '../models/kos_model.dart';
+import 'property_api.dart';
 
 class FirestoreService {
   final FirebaseFirestore _db = FirebaseFirestore.instance;
   final FirebaseAuth _auth = FirebaseAuth.instance;
 
-  // 1. Ambil SELURUH daftar kos (Digunakan untuk Halaman Utama Pencari / HomeScreen)
-  Stream<List<KosModel>> getDaftarKos() {
-    return _db
-        .collection('kos')
-        .snapshots()
-        .map((snapshot) => snapshot.docs.map((doc) {
-      return KosModel.fromFirestore(
-        doc.data() as Map<String, dynamic>,
-        doc.id,
-      );
-    }).toList());
+  static const Set<String> _publicStatuses = {'approved', 'verified'};
+
+  bool _isPublicStatus(dynamic rawStatus) {
+    final status = (rawStatus ?? '').toString().trim().toLowerCase();
+    return _publicStatuses.contains(status);
   }
 
-  // 2. Ambil daftar kos KHUSUS milik owner yang sedang login (Digunakan untuk AdminScreen)
+  // 1. Ambil daftar kos yang sudah disetujui untuk Halaman Utama Pencari (HomeScreen)
+  Stream<List<KosModel>> getDaftarKos() => _catalogue();
+
+  // The verified/approved query also picks up approvals for previously private IDs.
+  // Legacy documents require individual, rule-checked listeners.
+  Stream<List<KosModel>> _catalogue({Set<String>? favorites}) {
+    late StreamController<List<KosModel>> controller;
+    final subscriptions = <StreamSubscription<dynamic>>[];
+    final legacy = <String, KosModel>{};
+    var approved = <String, KosModel>{};
+    var stopped = false;
+    var approvedReady = false;
+
+    void publish() {
+      if (!stopped && approvedReady) {
+        controller.add({...legacy, ...approved}.values.toList());
+      }
+    }
+
+    Future<void> start() async {
+      try {
+        final query = _db
+            .collection('kos')
+            .where('verification_status', whereIn: _publicStatuses.toList());
+
+        subscriptions.add(
+          query.snapshots().listen(
+                (snap) {
+              approved = {
+                for (final doc in snap.docs)
+                  if (favorites == null || favorites.contains(doc.id))
+                    doc.id: KosModel.fromFirestore(doc.data(), doc.id),
+              };
+              approvedReady = true;
+              publish();
+            },
+            onError: controller.addError,
+          ),
+        );
+
+        var ids = favorites ?? <String>{};
+        if (favorites == null && PropertyApi.isConfigured) {
+          try {
+            ids = (await PropertyApi.legacyIds()).toSet();
+          } on Exception {
+            return;
+          } on StateError {
+            return;
+          }
+        }
+
+        if (stopped) return;
+        for (final id in ids) {
+          void update(KosModel? kos) {
+            if (kos == null) {
+              legacy.remove(id);
+            } else {
+              legacy[id] = kos;
+            }
+            publish();
+          }
+
+          subscriptions.add(
+            publicDetail(id).listen(
+              update,
+              onError: (Object error) {
+                if (error is FirebaseException &&
+                    error.code == 'permission-denied') {
+                  update(null);
+                } else if (!stopped) {
+                  controller.addError(error);
+                }
+              },
+            ),
+          );
+        }
+      } catch (error, stack) {
+        if (!stopped) controller.addError(error, stack);
+      }
+    }
+
+    controller = StreamController(
+      onListen: start,
+      onCancel: () async {
+        stopped = true;
+        await Future.wait(subscriptions.map((sub) => sub.cancel()));
+      },
+    );
+    return controller.stream;
+  }
+
+  Stream<KosModel?> publicDetail(String id) =>
+      _db.collection('kos').doc(id).snapshots().map((doc) {
+        final data = doc.data();
+        if (data == null ||
+            (data.containsKey('verification_status') &&
+                !_isPublicStatus(data['verification_status']))) {
+          return null;
+        }
+        return KosModel.fromFirestore(data, doc.id);
+      });
+
+  // 2. Ambil daftar kos khusus milik owner yang sedang login (termasuk pending / rejected)
   Stream<List<KosModel>> getDaftarKosByOwner() {
     final String? currentUserId = _auth.currentUser?.uid;
 
@@ -31,15 +131,14 @@ class FirestoreService {
         .collection('kos')
         .where('user_id', isEqualTo: currentUserId)
         .snapshots()
-        .map((snapshot) => snapshot.docs.map((doc) {
-      return KosModel.fromFirestore(
-        doc.data() as Map<String, dynamic>,
-        doc.id,
-      );
-    }).toList());
+        .map(
+          (snapshot) => snapshot.docs.map((doc) {
+        return KosModel.fromFirestore(doc.data(), doc.id);
+      }).toList(),
+    );
   }
 
-  // 3. Cari daftar kos berdasarkan nama atau lokasi (Digunakan untuk Fitur Search di HomeScreen)
+  // 3. Cari daftar kos berdasarkan nama atau lokasi (otomatis memakai kos yang disetujui)
   Stream<List<KosModel>> searchDaftarKos(String query) {
     return getDaftarKos().map((daftarKos) {
       final lowercaseQuery = query.toLowerCase();
@@ -50,29 +149,83 @@ class FirestoreService {
     });
   }
 
-  // 4. Tambah Kos Baru (Otomatis menyertakan user_id pemilik saat ini)
-  Future<void> addKost(KosModel kos) async {
-    final String? currentUserId = _auth.currentUser?.uid;
-    if (currentUserId == null) return;
+  // 4. Tambah Kos Baru (otomatis berstatus 'pending' untuk diverifikasi admin via Telegram)
+  Map<String, dynamic> _submission() => {
+    'verification_status': 'pending',
+    'telegram_notified': false,
+    'telegram_delivery_status': 'queued',
+    'verification_submitted_at': FieldValue.serverTimestamp(),
+    'verification_updated_at': FieldValue.serverTimestamp(),
+    'verified_at': null,
+    'rejection_reason': '',
+  };
 
-    final Map<String, dynamic> dataKos = kos.toFirestore();
-    dataKos['user_id'] = currentUserId;
-    dataKos['created_at'] = kos.createdAt != null
-        ? Timestamp.fromDate(kos.createdAt!)
-        : FieldValue.serverTimestamp();
+  Future<String> addKost(KosModel kos) async {
+    final uid = _auth.currentUser?.uid;
+    if (uid == null) throw StateError('Silakan login kembali.');
 
-    await _db.collection('kos').add(dataKos);
+    final user = (await _db.collection('users').doc(uid).get()).data();
+    if ((user?['roles'] ?? user?['role']) != 'owner') {
+      throw StateError('Hanya pemilik yang dapat mendaftarkan kos.');
+    }
+
+    final doc = await _db.collection('kos').add({
+      ...kos.toFirestore(),
+      'user_id': uid,
+      'created_at': FieldValue.serverTimestamp(),
+      ..._submission(),
+    });
+    return doc.id;
   }
 
-  // 5. Update Data Kos
+  // 5. Update data kos (menjaga status verifikasi lama saat edit biasa)
   Future<void> updateKost(KosModel kos) async {
-    final String? currentUserId = _auth.currentUser?.uid;
-    if (currentUserId == null) return;
+    final uid = _auth.currentUser?.uid;
+    final payload = <String, dynamic>{
+      ...kos.propertyFields(),
+      if (uid != null && uid.isNotEmpty) 'user_id': uid,
+      'verification_updated_at': FieldValue.serverTimestamp(),
+    };
+    await _db.collection('kos').doc(kos.id).update(payload);
+  }
 
-    Map<String, dynamic> dataKos = kos.toFirestore();
-    dataKos['user_id'] = currentUserId; // Pastikan user_id tetap terikat pada owner aktif
+  Future<void> retryTelegram(String id) async {
+    final ref = _db.collection('kos').doc(id);
+    await _db.runTransaction((tx) async {
+      final data = (await tx.get(ref)).data();
+      if (data == null ||
+          data['user_id'] != _auth.currentUser?.uid ||
+          data['verification_status'] != 'pending') {
+        throw StateError('Pengajuan tidak dapat dikirim.');
+      }
+      if (data['telegram_sent_for'] != null &&
+          data['telegram_sent_for'] == data['verification_submitted_at']) {
+        return;
+      }
+      if (data['telegram_delivery_status'] == null ||
+          data['telegram_delivery_status'] == 'failed') {
+        tx.update(ref, {
+          'telegram_notified': false,
+          'telegram_delivery_status': 'queued',
+        });
+      }
+    });
+  }
 
-    await _db.collection('kos').doc(kos.id).update(dataKos);
+  Future<void> resubmit(KosModel kos) async {
+    final doc = _db.collection('kos').doc(kos.id);
+    await _db.runTransaction((tx) async {
+      final data = (await tx.get(doc)).data();
+      if (data == null ||
+          data['user_id'] != _auth.currentUser?.uid ||
+          data['verification_status'] != 'rejected') {
+        throw StateError('Pengajuan ini tidak dapat diajukan ulang.');
+      }
+      tx.update(doc, {
+        ...kos.propertyFields(),
+        ..._submission(),
+      });
+    });
   }
 
   // 6. Hapus Kos
@@ -90,17 +243,8 @@ class FirestoreService {
       return Stream.value([]);
     }
 
-    // Menggunakan FieldPath.documentId untuk mencocokkan ID dokumen kos
-    return _db
-        .collection('kos')
-        .where(FieldPath.documentId, whereIn: favoriteIds)
-        .snapshots()
-        .map((snapshot) => snapshot.docs.map((doc) {
-      return KosModel.fromFirestore(
-        doc.data(),
-        doc.id,
-      );
-    }).toList());
+    final ids = favoriteIds.toSet();
+    return _catalogue(favorites: ids);
   }
 
   // 8. Toggle (Tambah / Hapus) Kos dari Wishlist User
@@ -111,14 +255,12 @@ class FirestoreService {
     final userDocRef = _db.collection('users').doc(currentUserId);
 
     if (isCurrentlyFavorite) {
-      // Jika sudah favorit, hapus dari array 'favorites'
       await userDocRef.update({
-        'favorites': FieldValue.arrayRemove([kosId])
+        'favorites': FieldValue.arrayRemove([kosId]),
       });
     } else {
-      // Jika belum, tambahkan ke array 'favorites'
       await userDocRef.update({
-        'favorites': FieldValue.arrayUnion([kosId])
+        'favorites': FieldValue.arrayUnion([kosId]),
       });
     }
   }

@@ -16,6 +16,19 @@ class KosCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final String currentUserId = FirebaseAuth.instance.currentUser?.uid ?? '';
     final FirestoreService firestoreService = FirestoreService();
+    final String tipeKos = kost.type.trim().toLowerCase();
+
+    final Color badgeColor = switch (tipeKos) {
+      'putra' => const Color(0xFFD9EEFF),
+      'putri' => const Color(0xFFFBE4E7),
+      _ => const Color(0xFFEAEAF3),
+    };
+
+    final Color badgeTextColor = switch (tipeKos) {
+      'putra' => const Color(0xFF22759C),
+      'putri' => const Color(0xFFB83F50),
+      _ => const Color(0xFF585878),
+    };
 
     // Mengambil gambar pertama dari list 'images' (Base64)
     // Pastikan di model KosModel kamu nama list gambarnya 'images'
@@ -26,11 +39,11 @@ class KosCard extends StatelessWidget {
       child: Container(
         decoration: BoxDecoration(
           color: Colors.white,
-          borderRadius: BorderRadius.circular(16),
+          borderRadius: BorderRadius.circular(18),
           boxShadow: [
             BoxShadow(
-              color: Colors.black.withOpacity(0.05),
-              blurRadius: 10,
+              color: Colors.black.withOpacity(0.06),
+              blurRadius: 14,
               offset: const Offset(0, 4),
             ),
           ],
@@ -42,7 +55,7 @@ class KosCard extends StatelessWidget {
               children: [
                 // 1. Gambar Base64 dari Lokal
                 ClipRRect(
-                  borderRadius: const BorderRadius.vertical(top: Radius.circular(16)),
+                  borderRadius: const BorderRadius.vertical(top: Radius.circular(18)),
                   child: SizedBox(
                     height: 115,
                     width: double.infinity,
@@ -63,9 +76,9 @@ class KosCard extends StatelessWidget {
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                           style: const TextStyle(
-                            fontWeight: FontWeight.bold,
-                            fontSize: 13,
-                            color: Colors.black87,
+                            fontWeight: FontWeight.w700,
+                            fontSize: 14,
+                            color: Color(0xFF242424),
                           ),
                         ),
                         Text(
@@ -77,12 +90,28 @@ class KosCard extends StatelessWidget {
                             color: Colors.grey[600],
                           ),
                         ),
-                        Text(
-                          'Rp ${kost.rentPrice.toStringAsFixed(0)} / bln',
-                          style: TextStyle(
-                            fontWeight: FontWeight.bold,
-                            fontSize: 12,
-                            color: AppTheme.primaryBlue,
+                        RichText(
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          text: TextSpan(
+                            children: [
+                              TextSpan(
+                                text: 'Rp ${formatHarga(kost.rentPrice)}',
+                                style: const TextStyle(
+                                  fontWeight: FontWeight.w700,
+                                  fontSize: 13,
+                                  color: AppTheme.primaryBlue,
+                                ),
+                              ),
+                              const TextSpan(
+                                text: ' /bln',
+                                style: TextStyle(
+                                  fontWeight: FontWeight.w400,
+                                  fontSize: 11,
+                                  color: Color(0xFF8B95A1),
+                                ),
+                              ),
+                            ],
                           ),
                         ),
                       ],
@@ -91,6 +120,53 @@ class KosCard extends StatelessWidget {
                 ),
               ],
             ),
+
+            Positioned(
+              top: 8,
+              left: 8,
+              child: Container(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 10,
+                  vertical: 5,
+                ),
+                decoration: BoxDecoration(
+                  color: badgeColor,
+                  borderRadius: BorderRadius.circular(12),
+                ),
+                child: Text(
+                  kost.type,
+                  style: TextStyle(
+                    color: badgeTextColor,
+                    fontSize: 10,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ),
+            ),
+
+            if (kost.kamarTersedia > 0)
+              Positioned(
+                top: 88,
+                left: 8,
+                child: Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 8,
+                    vertical: 4,
+                  ),
+                  decoration: BoxDecoration(
+                    color: Colors.white.withOpacity(0.95),
+                    borderRadius: BorderRadius.circular(8),
+                  ),
+                  child: Text(
+                    'Sisa ${kost.kamarTersedia} Kamar',
+                    style: const TextStyle(
+                      color: Color(0xFF1A82FF),
+                      fontSize: 10,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                ),
+              ),
 
             // Tombol Ikon Wishlist di Pojok Kanan Atas
             Positioned(
@@ -145,6 +221,21 @@ class KosCard extends StatelessWidget {
     );
   }
 
+  String formatHarga(int harga) {
+    if (harga >= 1000000) {
+      final juta = harga / 1000000;
+      final nilai = juta.toStringAsFixed(juta % 1 == 0 ? 0 : 1);
+      return '${nilai.replaceAll('.', ',')}jt';
+    }
+
+    if (harga >= 1000) {
+      final ribu = harga / 1000;
+      final nilai = ribu.toStringAsFixed(ribu % 1 == 0 ? 0 : 1);
+      return '${nilai.replaceAll('.', ',')}rb';
+    }
+
+    return harga.toString();
+  }
   // Widget helper untuk merender Base64 atau gambar standar
   Widget _buildImageWidget() {
     try {

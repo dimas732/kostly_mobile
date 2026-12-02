@@ -1,12 +1,14 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 
 class KosModel {
+  static const _unchanged = Object();
+
   final String id;
   final String name;
   final String address;
   final String description;
   final int rentPrice;
-  final String status;
+  final String status; // 'available' atau 'full'
   final String type;
   final String userId;
   final DateTime? createdAt;
@@ -15,13 +17,23 @@ class KosModel {
   final int airCost;
   final int wifiCost;
 
-  // Field baru untuk form 3 tahap, fasilitas terpisah & ketersediaan kamar
+  // Field form 3 tahap, fasilitas terpisah & ketersediaan kamar
   final bool includeListrik;
   final List<String> fasilitasKamar;
   final List<String> fasilitasArea;
   final int totalKamar;
   final int kamarTersedia;
   final String? ukuranKamar;
+
+  // Field verifikasi admin via Telegram
+  final String verificationStatus; // 'pending', 'approved', 'rejected'
+  final bool telegramNotified;
+  final DateTime? verificationSubmittedAt;
+  final DateTime? verificationUpdatedAt;
+  final DateTime? verifiedAt;
+  final String rejectionReason;
+  final DateTime? telegramSentFor;
+  final String? telegramDeliveryStatus;
 
   const KosModel({
     required this.id,
@@ -43,6 +55,14 @@ class KosModel {
     this.totalKamar = 0,
     this.kamarTersedia = 0,
     this.ukuranKamar,
+    this.verificationStatus = 'pending',
+    this.telegramNotified = false,
+    this.verificationSubmittedAt,
+    this.verificationUpdatedAt,
+    this.verifiedAt,
+    this.rejectionReason = '',
+    this.telegramSentFor,
+    this.telegramDeliveryStatus,
   });
 
   // Helper otomatis untuk dashboard pemilik kos: Total, Penuh, Tersedia
@@ -71,6 +91,14 @@ class KosModel {
     int? totalKamar,
     int? kamarTersedia,
     String? ukuranKamar,
+    String? verificationStatus,
+    bool? telegramNotified,
+    Object? verificationSubmittedAt = _unchanged,
+    Object? verificationUpdatedAt = _unchanged,
+    Object? verifiedAt = _unchanged,
+    String? rejectionReason,
+    Object? telegramSentFor = _unchanged,
+    Object? telegramDeliveryStatus = _unchanged,
   }) {
     return KosModel(
       id: id ?? this.id,
@@ -92,10 +120,27 @@ class KosModel {
       totalKamar: totalKamar ?? this.totalKamar,
       kamarTersedia: kamarTersedia ?? this.kamarTersedia,
       ukuranKamar: ukuranKamar ?? this.ukuranKamar,
+      verificationStatus: verificationStatus ?? this.verificationStatus,
+      telegramNotified: telegramNotified ?? this.telegramNotified,
+      verificationSubmittedAt: identical(verificationSubmittedAt, _unchanged)
+          ? this.verificationSubmittedAt
+          : verificationSubmittedAt as DateTime?,
+      verificationUpdatedAt: identical(verificationUpdatedAt, _unchanged)
+          ? this.verificationUpdatedAt
+          : verificationUpdatedAt as DateTime?,
+      verifiedAt: identical(verifiedAt, _unchanged)
+          ? this.verifiedAt
+          : verifiedAt as DateTime?,
+      rejectionReason: rejectionReason ?? this.rejectionReason,
+      telegramSentFor: identical(telegramSentFor, _unchanged)
+          ? this.telegramSentFor
+          : telegramSentFor as DateTime?,
+      telegramDeliveryStatus: identical(telegramDeliveryStatus, _unchanged)
+          ? this.telegramDeliveryStatus
+          : telegramDeliveryStatus as String?,
     );
   }
 
-  // Sesuai pemanggilan di FirestoreService: KosModel.fromFirestore(data, doc.id)
   factory KosModel.fromFirestore(Map<String, dynamic> data, String id) {
     final electrical = data['electrical_cost'] is Map
         ? Map<String, dynamic>.from(data['electrical_cost'] as Map)
@@ -154,10 +199,40 @@ class KosModel {
       totalKamar: parseInt(data['total_kamar']),
       kamarTersedia: parseInt(data['kamar_tersedia']),
       ukuranKamar: data['ukuran_kamar']?.toString(),
+      // Fallback 'approved' jika data lama di Firestore belum punya field ini
+      verificationStatus:
+      (data['verification_status'] ?? 'approved').toString(),
+      telegramNotified: data['telegram_notified'] == true,
+      verificationSubmittedAt: parseDate(data['verification_submitted_at']),
+      verificationUpdatedAt: parseDate(data['verification_updated_at']),
+      verifiedAt: parseDate(data['verified_at']),
+      rejectionReason: data['rejection_reason']?.toString() ?? '',
+      telegramSentFor: parseDate(data['telegram_sent_for']),
+      telegramDeliveryStatus: data['telegram_delivery_status'] as String?,
     );
   }
 
   Map<String, dynamic> toFirestore() {
+    return {
+      ...propertyFields(),
+      'user_id': userId,
+      'created_at': createdAt == null
+          ? FieldValue.serverTimestamp()
+          : Timestamp.fromDate(createdAt!),
+      'verification_submitted_at': verificationSubmittedAt == null
+          ? null
+          : Timestamp.fromDate(verificationSubmittedAt!),
+      'verification_updated_at': verificationUpdatedAt == null
+          ? null
+          : Timestamp.fromDate(verificationUpdatedAt!),
+      'verified_at': verifiedAt == null
+          ? null
+          : Timestamp.fromDate(verifiedAt!),
+      'rejection_reason': rejectionReason,
+    };
+  }
+
+  Map<String, dynamic> propertyFields() {
     return {
       'name': name,
       'address': address,
@@ -165,18 +240,9 @@ class KosModel {
       'rent_price': rentPrice,
       'status': status,
       'type': type,
-      'user_id': userId,
-      'created_at': createdAt != null
-          ? Timestamp.fromDate(createdAt!)
-          : FieldValue.serverTimestamp(),
       'images': images,
-      'electrical_cost': {
-        'listrik': listrikCost,
-      },
-      'reccuring_cost': {
-        'air': airCost,
-        'wifi': wifiCost,
-      },
+      'electrical_cost': {'listrik': listrikCost},
+      'reccuring_cost': {'air': airCost, 'wifi': wifiCost},
       'include_listrik': includeListrik,
       'fasilitas_kamar': fasilitasKamar,
       'fasilitas_area': fasilitasArea,
@@ -184,6 +250,8 @@ class KosModel {
       'kamar_tersedia': kamarTersedia,
       if (ukuranKamar != null && ukuranKamar!.trim().isNotEmpty)
         'ukuran_kamar': ukuranKamar!.trim(),
+      'verification_status': verificationStatus,
+      'telegram_notified': telegramNotified,
     };
   }
 }
