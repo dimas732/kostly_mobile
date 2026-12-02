@@ -3,8 +3,9 @@ import 'dart:convert'; // 🔹 Wajib untuk decode Base64
 import 'package:flutter/material.dart';
 
 import '../core/app_theme.dart';
-import '../services/firestore_service.dart';
 import '../models/kos_model.dart';
+import '../services/firestore_service.dart';
+import '../services/whatsapp_service.dart';
 import 'electricity_calculator_screen.dart'; // Pastikan path file kalkulator sudah benar
 
 class DetailScreen extends StatefulWidget {
@@ -18,16 +19,40 @@ class DetailScreen extends StatefulWidget {
 
 class _DetailScreenState extends State<DetailScreen> {
   late final _property = FirestoreService().publicDetail(widget.kost.id);
-  int _currentImageIndex =
-      0; // 🔹 Menyimpan indeks foto yang sedang aktif di slider
+  final WhatsAppService _whatsAppService = WhatsAppService();
+
+  int _currentImageIndex = 0; // 🔹 Menyimpan indeks foto yang sedang aktif di slider
+  bool _isOpeningWhatsApp = false;
 
   // Helper format angka ke Rupiah, contoh: 1500000 -> Rp 1.500.000
   String _formatRupiah(num amount) {
     final formatted = amount.round().toString().replaceAllMapped(
       RegExp(r'(\d)(?=(\d{3})+$)'),
-      (Match m) => '${m[1]}.',
+          (Match m) => '${m[1]}.',
     );
     return 'Rp $formatted';
+  }
+
+  Future<void> _handleHubungiPemilik(KosModel kos) async {
+    if (_isOpeningWhatsApp) return;
+
+    setState(() => _isOpeningWhatsApp = true);
+
+    try {
+      await _whatsAppService.openKosOwnerChat(kos);
+    } catch (e) {
+      if (!mounted) return;
+      final message = e is StateError
+          ? e.message
+          : 'Gagal membuka WhatsApp: $e';
+      ScaffoldMessenger.of(context)
+        ..hideCurrentSnackBar()
+        ..showSnackBar(SnackBar(content: Text(message)));
+    } finally {
+      if (mounted) {
+        setState(() => _isOpeningWhatsApp = false);
+      }
+    }
   }
 
   @override
@@ -200,26 +225,43 @@ class _DetailScreenState extends State<DetailScreen> {
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              // 🔹 Tombol Utama: Hubungi Pemilik
+              // 🔹 Tombol Utama: Hubungi Pemilik via WhatsApp
               SizedBox(
                 width: double.infinity,
                 height: 52,
-                child: ElevatedButton(
-                  onPressed: () {
-                    ScaffoldMessenger.of(context).showSnackBar(
-                      SnackBar(content: Text('Hubungi pemilik ${kos.name}')),
-                    );
-                  },
+                child: ElevatedButton.icon(
+                  onPressed: _isOpeningWhatsApp
+                      ? null
+                      : () => _handleHubungiPemilik(kos),
                   style: ElevatedButton.styleFrom(
                     backgroundColor: AppTheme.primaryBlue,
+                    disabledBackgroundColor: AppTheme.primaryBlue.withOpacity(
+                      0.7,
+                    ),
                     elevation: 0,
                     shape: RoundedRectangleBorder(
                       borderRadius: BorderRadius.circular(30),
                     ),
                   ),
-                  child: const Text(
-                    'Hubungi Pemilik',
-                    style: TextStyle(
+                  icon: _isOpeningWhatsApp
+                      ? const SizedBox(
+                    width: 18,
+                    height: 18,
+                    child: CircularProgressIndicator(
+                      strokeWidth: 2,
+                      color: Colors.white,
+                    ),
+                  )
+                      : const Icon(
+                    Icons.chat_bubble_outline_rounded,
+                    color: Colors.white,
+                    size: 20,
+                  ),
+                  label: Text(
+                    _isOpeningWhatsApp
+                        ? 'Membuka WhatsApp...'
+                        : 'Hubungi Pemilik',
+                    style: const TextStyle(
                       fontSize: 16,
                       fontWeight: FontWeight.bold,
                       color: Colors.white,
@@ -240,7 +282,7 @@ class _DetailScreenState extends State<DetailScreen> {
                       context,
                       MaterialPageRoute(
                         builder: (context) =>
-                            const ElectricityCalculatorScreen(),
+                        const ElectricityCalculatorScreen(),
                       ),
                     );
                   },
