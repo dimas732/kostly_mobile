@@ -1,8 +1,18 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
-// Import halaman form pendaftaran owner dan dashboard pemilik kos kamu di sini
+
+import '../../models/kos_model.dart';
+import '../../services/auth_service.dart';
+import '../../services/firestore_service.dart';
 import '../owner_registration_screen.dart';
 import '../admin_screen.dart';
+import '../add_edit_kos_screen.dart';
+import '../../models/user_model.dart';
+import '../../widgets/kos_thumbnail.dart';
+import 'settings_screen.dart';
+import 'package:kost_ly/screens/help_center_screen.dart';
+
+import 'package:intl/intl.dart';
 
 class ProfileScreen extends StatefulWidget {
   final String userId; // ID User yang sedang login
@@ -14,14 +24,25 @@ class ProfileScreen extends StatefulWidget {
 }
 
 class _ProfileScreenState extends State<ProfileScreen> {
+  static const Color _blue = Color(0xFF2B8EFF);
+  static const Color _softBlue = Color(0xFFEBF3FE);
+
+  final FirestoreService _firestoreService = FirestoreService();
+
+  late final _ownerProperties = _firestoreService.getDaftarKosByOwner();
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: Colors.grey[550], // Sesuai dengan warna latar belakang gambar referensi
+      backgroundColor: Colors.grey[100],
       appBar: AppBar(
         title: const Text(
           'Profil Saya',
-          style: TextStyle(fontSize: 17, fontWeight: FontWeight.bold, color: Colors.black87),
+          style: TextStyle(
+            fontSize: 17,
+            fontWeight: FontWeight.bold,
+            color: Colors.black87,
+          ),
         ),
         backgroundColor: Colors.white,
         elevation: 0.5,
@@ -30,15 +51,21 @@ class _ProfileScreenState extends State<ProfileScreen> {
           IconButton(
             icon: const Icon(Icons.settings_outlined, color: Colors.black87),
             onPressed: () {
-              // Aksi ke halaman pengaturan/setting
+              Navigator.of(context).push(
+                MaterialPageRoute(
+                  builder: (_) => SettingsScreen(userId: widget.userId),
+                ),
+              );
             },
           ),
         ],
       ),
       body: StreamBuilder<DocumentSnapshot>(
-        stream: FirebaseFirestore.instance.collection('users').doc(widget.userId).snapshots(),
+        stream: FirebaseFirestore.instance
+            .collection('users')
+            .doc(widget.userId)
+            .snapshots(),
         builder: (context, snapshot) {
-          // Tampilkan loading jika data user belum siap
           if (snapshot.connectionState == ConnectionState.waiting) {
             return const Center(child: CircularProgressIndicator());
           }
@@ -47,153 +74,40 @@ class _ProfileScreenState extends State<ProfileScreen> {
             return const Center(child: Text('Data profil tidak ditemukan.'));
           }
 
-          var userData = snapshot.data!.data() as Map<String, dynamic>? ?? {};
-          String name = userData['fullName'] ?? userData['name'] ?? 'Pengguna KostLy';
-          String phone = userData['phoneNumber'] ?? userData['phone'] ?? '-';
-          String email = userData['email'] ?? '-';
+          final userData = snapshot.data!.data() as Map<String, dynamic>? ?? {};
+          final profileName = UserModel.profileName(userData);
+          final profilePhone = UserModel.profilePhone(userData);
+          final String name =
+              profileName.isEmpty ? 'Pengguna KostLy' : profileName;
+          final String phone = profilePhone.isEmpty ? '-' : profilePhone;
+          final String email = userData['email'] ?? '-';
+          final String verificationStatus = UserModel.accountStatus(userData);
+          final String role = (userData['roles'] ?? userData['role'] ?? '')
+              .toString()
+              .toLowerCase()
+              .trim();
+          final int favoriteCount =
+              (userData['favorites'] as List?)?.length ?? 0;
 
-          // Ambil status verifikasi (default 'none' jika field belum ada)
-          String verificationStatus = userData['verificationStatus'] ?? 'none';
+          // Pemilik = role 'owner' (sama seperti AuthGate) atau sudah terverifikasi
+          final bool isOwner =
+              role == 'owner' || verificationStatus == 'verified';
 
           return SingleChildScrollView(
             child: Column(
               children: [
-                // BAGIAN 1: HEADER PROFIL (FOTO & INFO USER)
-                Container(
-                  width: double.infinity,
-                  color: Colors.white,
-                  padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 24),
-                  child: Row(
-                    children: [
-                      CircleAvatar(
-                        radius: 32,
-                        backgroundColor: const Color(0xFF2B8EFF),
-                        child: Text(
-                          name.isNotEmpty ? name[0].toUpperCase() : 'U',
-                          style: const TextStyle(fontSize: 26, fontWeight: FontWeight.bold, color: Colors.white),
-                        ),
-                      ),
-                      const SizedBox(width: 16),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              name,
-                              style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: Colors.black87),
-                            ),
-                            const SizedBox(height: 4),
-                            Row(
-                              children: [
-                                const Icon(Icons.phone, size: 14, color: Colors.grey),
-                                const SizedBox(width: 6),
-                                Text(phone, style: const TextStyle(fontSize: 13, color: Colors.grey)),
-                              ],
-                            ),
-                            const SizedBox(height: 2),
-                            Row(
-                              children: [
-                                const Icon(Icons.email_outlined, size: 14, color: Colors.grey),
-                                const SizedBox(width: 6),
-                                Text(email, style: const TextStyle(fontSize: 13, color: Colors.grey)),
-                              ],
-                            ),
-                          ],
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-
+                _buildHeader(name, phone, email, isOwner, verificationStatus),
                 const SizedBox(height: 12),
-
-                // BAGIAN 2: STATISTIK / MENU UTAMA (Simpan & Kost Disewa)
-                Container(
-                  margin: const EdgeInsets.symmetric(horizontal: 20),
-                  padding: const EdgeInsets.symmetric(vertical: 16),
-                  decoration: BoxDecoration(
-                    color: Colors.white,
-                    borderRadius: BorderRadius.circular(14),
+                if (isOwner)
+                  ..._buildOwnerSections(context)
+                else
+                  ..._buildSeekerSections(
+                    context,
+                    favoriteCount,
+                    verificationStatus,
                   ),
-                  child: Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceEvenly,
-                    children: [
-                      _buildStatItem(Icons.bookmark_border, '0', 'Disimpan'),
-                      Container(height: 30, width: 1, color: Colors.grey.shade200),
-                      _buildStatItem(Icons.home_outlined, '0', 'Kost Disewa'),
-                    ],
-                  ),
-                ),
-
                 const SizedBox(height: 12),
-
-                // BAGIAN 3: BANNER 4 STATE VERIFIKASI OWNER (DINAMIS)
-                _buildVerificationBanner(context, verificationStatus),
-
-                const SizedBox(height: 12),
-
-                // BAGIAN 4: MENU LAINNYA
-                Container(
-                  width: double.infinity,
-                  margin: const EdgeInsets.symmetric(horizontal: 20),
-                  padding: const EdgeInsets.all(16),
-                  decoration: BoxDecoration(
-                    color: Colors.white,
-                    borderRadius: BorderRadius.circular(14),
-                  ),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      const Text(
-                        'Lainnya',
-                        style: TextStyle(fontSize: 15, fontWeight: FontWeight.bold, color: Colors.black87),
-                      ),
-                      const SizedBox(height: 8),
-
-                      // Menu Daftar Jadi Pemilik Kos (Hanya muncul jika belum pernah daftar atau status none/rejected)
-                      if (verificationStatus == 'none' || verificationStatus == 'rejected')
-                        ListTile(
-                          contentPadding: EdgeInsets.zero,
-                          leading: Container(
-                            padding: const EdgeInsets.all(8),
-                            decoration: BoxDecoration(
-                              color: const Color(0xFFEBF3FE),
-                              borderRadius: BorderRadius.circular(8),
-                            ),
-                            child: const Icon(Icons.storefront_outlined, color: Color(0xFF2B8EFF)),
-                          ),
-                          title: const Text('Daftar Jadi Pemilik Kos', style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600)),
-                          trailing: const Icon(Icons.chevron_right, color: Colors.grey),
-                          onTap: () {
-                            // Navigasi ke halaman form pendaftaran owner
-                            Navigator.push(
-                              context,
-                              MaterialPageRoute(
-                                builder: (_) => OwnerRegistrationScreen(userId: widget.userId),
-                              ),
-                            );
-                          },
-                        ),
-
-                      ListTile(
-                        contentPadding: EdgeInsets.zero,
-                        leading: Container(
-                          padding: const EdgeInsets.all(8),
-                          decoration: BoxDecoration(
-                            color: const Color(0xFFEBF3FE),
-                            borderRadius: BorderRadius.circular(8),
-                          ),
-                          child: const Icon(Icons.help_outline_rounded, color: Color(0xFF2B8EFF)),
-                        ),
-                        title: const Text('Pusat Bantuan', style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600)),
-                        trailing: const Icon(Icons.chevron_right, color: Colors.grey),
-                        onTap: () {
-                          // Aksi ke pusat bantuan
-                        },
-                      ),
-                    ],
-                  ),
-                ),
+                _buildLogoutButton(),
                 const SizedBox(height: 30),
               ],
             ),
@@ -203,165 +117,687 @@ class _ProfileScreenState extends State<ProfileScreen> {
     );
   }
 
-  // Widget pendukung untuk item statistik
-  Widget _buildStatItem(IconData icon, String count, String label) {
-    return Column(
-      children: [
-        Icon(icon, color: const Color(0xFF2B8EFF)),
-        const SizedBox(height: 6),
-        Text(count, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: Colors.black87)),
-        const SizedBox(height: 2),
-        Text(label, style: const TextStyle(fontSize: 12, color: Colors.grey)),
-      ],
+  // =========================================================================
+  // HEADER (dipakai bersama, ada badge "Pemilik Kos" khusus owner)
+  // =========================================================================
+  Widget _buildHeader(
+    String name,
+    String phone,
+    String email,
+    bool isOwner,
+    String accountStatus,
+  ) {
+    return Container(
+      width: double.infinity,
+      color: Colors.white,
+      padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 22),
+      child: Row(
+        children: [
+          CircleAvatar(
+            radius: 34,
+            backgroundColor: isOwner ? Colors.green : _blue,
+            child: Text(
+              name.isNotEmpty ? name.characters.first.toUpperCase() : 'U',
+              style: const TextStyle(
+                fontSize: 26,
+                fontWeight: FontWeight.bold,
+                color: Colors.white,
+              ),
+            ),
+          ),
+          const SizedBox(width: 16),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  name,
+                  style: const TextStyle(
+                    fontSize: 20,
+                    fontWeight: FontWeight.bold,
+                    color: Colors.black87,
+                  ),
+                ),
+                const SizedBox(height: 4),
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 8,
+                    vertical: 3,
+                  ),
+                  decoration: BoxDecoration(
+                    color: (isOwner ? Colors.green : _blue).withOpacity(0.12),
+                    borderRadius: BorderRadius.circular(6),
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Icon(
+                        isOwner ? Icons.storefront_outlined : Icons.search,
+                        size: 13,
+                        color: isOwner ? Colors.green[700] : _blue,
+                      ),
+                      const SizedBox(width: 4),
+                      Text(
+                        isOwner ? 'Pemilik Kos' : 'Pencari Kos',
+                        style: TextStyle(
+                          fontSize: 11,
+                          fontWeight: FontWeight.w600,
+                          color: isOwner ? Colors.green[700] : _blue,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                if (isOwner)
+                  Text(switch (accountStatus) {
+                    'verified' => 'Akun terverifikasi',
+                    'pending' => 'Akun menunggu verifikasi',
+                    'rejected' => 'Verifikasi akun ditolak',
+                    'conflict' => 'Status akun perlu dikonfirmasi admin',
+                    _ => 'Verifikasi akun belum tercatat',
+                  }),
+                const SizedBox(height: 6),
+                Row(
+                  children: [
+                    const Icon(Icons.phone, size: 14, color: Colors.grey),
+                    const SizedBox(width: 6),
+                    Flexible(
+                      child: Text(
+                        phone,
+                        style: const TextStyle(fontSize: 13, color: Colors.grey),
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 2),
+                Row(
+                  children: [
+                    const Icon(
+                      Icons.email_outlined,
+                      size: 14,
+                      color: Colors.grey,
+                    ),
+                    const SizedBox(width: 6),
+                    Flexible(
+                      child: Text(
+                        email,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          fontSize: 13,
+                          color: Colors.grey,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
     );
   }
 
   // =========================================================================
-  // LOGIKA 4 STATE BANNER VERIFIKASI PEMILIK KOS
+  // PROFIL PEMILIK KOS
+  // =========================================================================
+  List<Widget> _buildOwnerSections(BuildContext context) {
+    return [
+      // Ringkasan Total / Penuh / Tersedia
+      StreamBuilder<List<KosModel>>(
+        stream: _ownerProperties,
+        builder: (context, snap) {
+          if (snap.hasError) {
+            return _buildMenuCard('Status Verifikasi Kos', [
+              const Text('Status verifikasi gagal dimuat.'),
+            ]);
+          }
+          if (!snap.hasData) {
+            return const Center(child: CircularProgressIndicator());
+          }
+          final list = snap.data!.toList()
+            ..sort(
+              (a, b) => (b.verificationUpdatedAt?.millisecondsSinceEpoch ?? 0)
+                  .compareTo(
+                    a.verificationUpdatedAt?.millisecondsSinceEpoch ?? 0,
+                  ),
+            );
+          final total = list.length;
+          final penuh = list.where((k) => k.kamarTersedia <= 0).length;
+          final tersedia = total - penuh;
+
+          return Column(
+            children: [
+              Container(
+                margin: const EdgeInsets.symmetric(horizontal: 20),
+                padding: const EdgeInsets.symmetric(vertical: 18),
+                decoration: BoxDecoration(
+                  color: Colors.white,
+                  borderRadius: BorderRadius.circular(14),
+                ),
+                child: Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+                  children: [
+                    _buildStatItem(
+                      Icons.home_outlined,
+                      '$total',
+                      'Total',
+                      _blue,
+                    ),
+                    Container(
+                      height: 30,
+                      width: 1,
+                      color: Colors.grey.shade200,
+                    ),
+                    _buildStatItem(Icons.block, '$penuh', 'Penuh', Colors.red),
+                    Container(
+                      height: 30,
+                      width: 1,
+                      color: Colors.grey.shade200,
+                    ),
+                    _buildStatItem(
+                      Icons.check_circle_outline,
+                      '$tersedia',
+                      'Tersedia',
+                      Colors.green,
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 12),
+              _verificationSection(list),
+            ],
+          );
+        },
+      ),
+      const SizedBox(height: 12),
+      _buildMenuCard('Kelola Properti', [
+        _buildMenuTile(
+          icon: Icons.dashboard_outlined,
+          title: 'Dashboard Pemilik Kos',
+          onTap: () {
+            Navigator.pushAndRemoveUntil(
+              context,
+              MaterialPageRoute(builder: (_) => const AdminScreen()),
+              (route) => false,
+            );
+          },
+        ),
+        _buildMenuTile(
+          icon: Icons.help_outline_rounded,
+          title: 'Pusat Bantuan',
+          onTap: () {
+            Navigator.push(
+                context,
+                MaterialPageRoute(
+                    builder: (_) => const HelpCenterScreen(),
+                ),
+            );
+          },
+        ),
+      ]),
+    ];
+  }
+
+  // =========================================================================
+  // PROFIL PENCARI KOS
+  // =========================================================================
+  List<Widget> _buildSeekerSections(
+    BuildContext context,
+    int favoriteCount,
+    String status,
+  ) {
+    return [
+      Container(
+        margin: const EdgeInsets.symmetric(horizontal: 20),
+        padding: const EdgeInsets.symmetric(vertical: 16),
+        decoration: BoxDecoration(
+          color: Colors.white,
+          borderRadius: BorderRadius.circular(14),
+        ),
+        child: Row(
+          mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+          children: [
+            _buildStatItem(
+              Icons.bookmark_border,
+              '$favoriteCount',
+              'Disimpan',
+              _blue,
+            ),
+            Container(height: 30, width: 1, color: Colors.grey.shade200),
+            _buildStatItem(Icons.home_outlined, '0', 'Kost Disewa', _blue),
+          ],
+        ),
+      ),
+      const SizedBox(height: 12),
+
+      // Banner status pengajuan jadi pemilik (khusus pencari)
+      _buildVerificationBanner(context, status),
+      const SizedBox(height: 12),
+
+      _buildMenuCard('Lainnya', [
+        if (status == 'none' || status == 'rejected')
+          _buildMenuTile(
+            icon: Icons.storefront_outlined,
+            title: 'Daftar Jadi Pemilik Kos',
+            onTap: () => _openOwnerRegistration(context),
+          ),
+        _buildMenuTile(
+          icon: Icons.help_outline_rounded,
+          title: 'Pusat Bantuan',
+          onTap: () {
+            Navigator.push(
+              context,
+              MaterialPageRoute(
+                builder: (_) => const HelpCenterScreen(),
+              ),
+            );
+          },
+        ),
+      ]),
+    ];
+  }
+
+  Widget _verificationSection(List<KosModel> list) {
+    int count(String status) =>
+        list.where((k) => k.verificationStatus == status).length;
+    final pending = count('pending');
+    final results = list.where(
+      (k) => ['verified', 'rejected'].contains(k.verificationStatus),
+    );
+    return _buildMenuCard('Status Verifikasi Kos', [
+      if (list.isEmpty)
+        const Text(
+          'Belum ada pengajuan verifikasi kos. Daftarkan kos Anda untuk memulai proses verifikasi.',
+        )
+      else ...[
+        Container(
+          width: double.infinity,
+          padding: const EdgeInsets.all(12),
+          decoration: BoxDecoration(
+            color: _softBlue,
+            borderRadius: BorderRadius.circular(10),
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                "${count('verified')} terverifikasi  ·  $pending menunggu  ·  ${count('rejected')} ditolak",
+              ),
+              if (pending > 0)
+                Text(
+                  'Anda memiliki $pending kos yang sedang menunggu verifikasi.',
+                ),
+              if (results.isNotEmpty)
+                Text(
+                  results.first.verificationStatus == 'verified'
+                      ? '${results.first.name} telah terverifikasi.'
+                      : 'Pengajuan ${results.first.name} ditolak.',
+                ),
+            ],
+          ),
+        ),
+        ...list.map(_verificationCard),
+      ],
+    ]);
+  }
+
+  Widget _verificationCard(KosModel kos) {
+    final (label, color, icon, info) = switch (kos.verificationStatus) {
+      'pending' => (
+        'Menunggu Verifikasi',
+        Colors.orange.shade900,
+        Icons.schedule,
+        'Pengajuan kos Anda sedang menunggu pemeriksaan admin.',
+      ),
+      'verified' => (
+        'Terverifikasi',
+        Colors.green.shade800,
+        Icons.check_circle_outline,
+        'Properti kos Anda telah disetujui oleh admin.',
+      ),
+      'rejected' => (
+        'Verifikasi Ditolak',
+        Colors.red.shade800,
+        Icons.cancel_outlined,
+        kos.rejectionReason.trim().isEmpty
+            ? 'Admin menolak pengajuan ini. Alasan penolakan belum tersedia.'
+            : kos.rejectionReason,
+      ),
+      _ => (
+        'Status Verifikasi Belum Tercatat',
+        Colors.grey.shade700,
+        Icons.history,
+        '',
+      ),
+    };
+    final pending = kos.verificationStatus == 'pending';
+    final date = DateFormat('dd/MM/yyyy HH:mm');
+    return Container(
+      margin: const EdgeInsets.only(top: 12),
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        border: Border.all(color: Colors.grey.shade200),
+        borderRadius: BorderRadius.circular(12),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              ClipRRect(
+                borderRadius: BorderRadius.circular(8),
+                child: kosThumbnail(kos.images.firstOrNull ?? ''),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      kos.name,
+                      style: const TextStyle(fontWeight: FontWeight.bold),
+                    ),
+                    Text(kos.address),
+                  ],
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 8),
+          Chip(
+            avatar: Icon(icon, size: 16, color: color),
+            label: Text(label, style: TextStyle(color: color)),
+          ),
+          if (kos.verificationSubmittedAt case final submitted?)
+            Text('Diajukan ${date.format(submitted.toLocal())}'),
+          if (kos.verificationUpdatedAt case final updated?)
+            Text('Diperbarui ${date.format(updated.toLocal())}'),
+          if (info.isNotEmpty) ...[
+            const SizedBox(height: 6),
+            Text(info),
+            const SizedBox(height: 8),
+            LinearProgressIndicator(value: pending ? 2 / 3 : 1, color: color),
+            const Text(
+              'Pengajuan → Menunggu Verifikasi → Hasil Verifikasi',
+              style: TextStyle(fontSize: 11),
+            ),
+          ],
+          if (pending &&
+              ['sending', 'uncertain'].contains(kos.telegramDeliveryStatus))
+            const Text('Pengiriman sedang dikonfirmasi oleh admin.'),
+          if (pending && kos.telegramDeliveryStatus == 'queued')
+            const Text('Pengajuan masuk antrean Telegram.'),
+          if (pending &&
+              (kos.telegramDeliveryStatus == null ||
+                  kos.telegramDeliveryStatus == 'failed') &&
+              (kos.telegramSentFor == null ||
+                  kos.telegramSentFor != kos.verificationSubmittedAt))
+            TextButton(
+              onPressed: () async {
+                var message = 'Permintaan kirim ulang telah diproses.';
+                try {
+                  await _firestoreService.retryTelegram(kos.id);
+                } catch (_) {
+                  message =
+                      'Pengiriman belum terkonfirmasi. Silakan coba lagi.';
+                }
+                if (mounted) {
+                  ScaffoldMessenger.of(context)
+                      .showSnackBar(SnackBar(content: Text(message)));
+                }
+              },
+              child: const Text('Coba kirim ke Telegram'),
+            ),
+          if (kos.verificationStatus == 'rejected')
+            TextButton(
+              onPressed: () => Navigator.push(
+                context,
+                MaterialPageRoute(
+                  builder: (_) => AddEditKosScreen(kost: kos, resubmit: true),
+                ),
+              ),
+              child: const Text('Perbaiki dan Ajukan Ulang'),
+            ),
+        ],
+      ),
+    );
+  }
+
+  void _openOwnerRegistration(BuildContext context) {
+    Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (_) => OwnerRegistrationScreen(userId: widget.userId),
+      ),
+    );
+  }
+
+  // =========================================================================
+  // WIDGET PENDUKUNG
+  // =========================================================================
+  Widget _buildStatItem(
+    IconData icon,
+    String count,
+    String label,
+    Color color,
+  ) {
+    return Column(
+      children: [
+        Icon(icon, color: color, size: 25,),
+        const SizedBox(height: 6),
+        Text(
+          count,
+          style: const TextStyle(
+            fontSize: 20,
+            fontWeight: FontWeight.bold,
+            color: Colors.black87,
+          ),
+        ),
+        const SizedBox(height: 2),
+        Text(label, style: const TextStyle(fontSize: 13, color: Colors.grey)),
+      ],
+    );
+  }
+
+  Widget _buildMenuCard(String title, List<Widget> children) {
+    return Container(
+      width: double.infinity,
+      margin: const EdgeInsets.symmetric(horizontal: 20),
+      padding: const EdgeInsets.all(18),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(16),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            title,
+            style: const TextStyle(
+              fontSize: 16,
+              fontWeight: FontWeight.bold,
+              color: Colors.black87,
+            ),
+          ),
+          const SizedBox(height: 8),
+          ...children,
+        ],
+      ),
+    );
+  }
+
+  Widget _buildMenuTile({
+    required IconData icon,
+    required String title,
+    required VoidCallback onTap,
+  }) {
+    return ListTile(
+      contentPadding: EdgeInsets.zero,
+      leading: Container(
+        padding: const EdgeInsets.all(8),
+        decoration: BoxDecoration(
+          color: _softBlue,
+          borderRadius: BorderRadius.circular(8),
+        ),
+        child: Icon(icon, color: _blue),
+      ),
+      title: Text(
+        title,
+        style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w600),
+      ),
+      trailing: const Icon(Icons.chevron_right, color: Colors.grey),
+      onTap: onTap,
+    );
+  }
+
+  Widget _buildLogoutButton() {
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 20),
+      child: SizedBox(
+        width: double.infinity,
+        height: 52,
+        child: OutlinedButton.icon(
+          onPressed: () async {
+            // Tutup profil dulu supaya AuthGate di bawahnya bisa mengambil alih
+            Navigator.of(context).popUntil((route) => route.isFirst);
+            await AuthService().signOut();
+          },
+          icon: const Icon(Icons.logout_rounded, color: Colors.redAccent),
+          label: const Text(
+            'Keluar',
+            style: TextStyle(
+              color: Colors.redAccent,
+              fontWeight: FontWeight.bold,
+            ),
+          ),
+          style: OutlinedButton.styleFrom(
+            backgroundColor: Colors.white,
+            side: const BorderSide(color: Color(0xFFE57373), width: 1,),
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(14),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  // =========================================================================
+  // BANNER STATUS VERIFIKASI (hanya untuk pencari kos)
   // =========================================================================
   Widget _buildVerificationBanner(BuildContext context, String status) {
-
-    // STATE 1: Belum pernah mengisi form (Banner tidak dimunculkan)
-    if (status == 'none') {
-      return const SizedBox.shrink();
+    if (status == 'conflict') {
+      return _buildMenuCard('Verifikasi akun', [
+        const Text('Status akun perlu dikonfirmasi admin.'),
+      ]);
     }
-
-    // STATE 2: Sedang ditinjau oleh Admin (PENDING)
     if (status == 'pending') {
-      return Container(
-        margin: const EdgeInsets.symmetric(horizontal: 20),
-        padding: const EdgeInsets.all(16),
-        decoration: BoxDecoration(
-          color: const Color(0xFFEBF3FE),
-          borderRadius: BorderRadius.circular(14),
-          border: Border.all(color: const Color(0xFF2B8EFF).withOpacity(0.3)),
-        ),
-        child: Column(
-          children: [
-            const Icon(Icons.verified_user_outlined, color: Color(0xFF2B8EFF), size: 28),
-            const SizedBox(height: 8),
-            const Text(
-              'Dokumen verifikasi Anda sedang ditinjau oleh Admin.',
-              textAlign: TextAlign.center,
-              style: TextStyle(fontSize: 13, color: Colors.black87, fontWeight: FontWeight.w500),
+      return _buildBanner(
+        color: _blue,
+        bg: _softBlue,
+        icon: Icons.verified_user_outlined,
+        message: 'Dokumen verifikasi Anda sedang ditinjau oleh Admin.',
+        buttonLabel: 'MENUNGGU REVIEW',
+        outlined: true,
+        onPressed: () {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(
+              content: Text('Pengajuan Anda sedang diproses oleh admin.'),
             ),
-            const SizedBox(height: 12),
-            SizedBox(
-              width: double.infinity,
-              height: 44,
-              child: OutlinedButton(
-                onPressed: () {
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    const SnackBar(content: Text('Pengajuan Anda sedang diproses oleh admin.')),
-                  );
-                },
-                style: OutlinedButton.styleFrom(
-                  side: const BorderSide(color: Color(0xFF2B8EFF)),
-                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-                ),
-                child: const Text(
-                  'MENUNGGU REVIEW (BISA DIKLIK)',
-                  style: TextStyle(color: Color(0xFF2B8EFF), fontWeight: FontWeight.bold, fontSize: 13),
-                ),
-              ),
-            ),
-          ],
-        ),
+          );
+        },
       );
     }
 
-    // STATE 3: Akun sudah di-APPROVE (Disetujui)
-    if (status == 'verified') {
-      return Container(
-        margin: const EdgeInsets.symmetric(horizontal: 20),
-        padding: const EdgeInsets.all(16),
-        decoration: BoxDecoration(
-          color: Colors.green.shade50,
-          borderRadius: BorderRadius.circular(14),
-          border: Border.all(color: Colors.green.withOpacity(0.3)),
-        ),
-        child: Column(
-          children: [
-            const Icon(Icons.check_circle_rounded, color: Colors.green, size: 28),
-            const SizedBox(height: 8),
-            const Text(
-              'Selamat! Akun Anda sudah diverifikasi sebagai Pemilik Kos.',
-              textAlign: TextAlign.center,
-              style: TextStyle(fontSize: 13, color: Colors.black87, fontWeight: FontWeight.w500),
-            ),
-            const SizedBox(height: 12),
-            SizedBox(
-              width: double.infinity,
-              height: 44,
-              child: ElevatedButton(
-                onPressed: () {
-                  // 🔹 Navigasi ke Halaman Dashboard Utama Pemilik Kos (AdminScreen)
-                  Navigator.pushAndRemoveUntil(
-                    context,
-                    MaterialPageRoute(builder: (_) => const AdminScreen()),
-                        (route) => false,
-                  );
-                },
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: Colors.green,
-                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-                  elevation: 0,
-                ),
-                child: const Text(
-                  'MASUK DASHBOARD PEMILIK KOS',
-                  style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 13),
-                ),
-              ),
-            ),
-          ],
-        ),
-      );
-    }
-
-    // STATE 4: Akun DITOLAK (REJECTED)
     if (status == 'rejected') {
-      return Container(
-        margin: const EdgeInsets.symmetric(horizontal: 20),
-        padding: const EdgeInsets.all(16),
-        decoration: BoxDecoration(
-          color: Colors.red.shade50,
-          borderRadius: BorderRadius.circular(14),
-          border: Border.all(color: Colors.red.withOpacity(0.3)),
-        ),
-        child: Column(
-          children: [
-            const Icon(Icons.cancel_outlined, color: Colors.redAccent, size: 28),
-            const SizedBox(height: 8),
-            const Text(
-              'Maaf, pengajuan verifikasi Anda ditolak. Silakan ajukan ulang dengan data yang valid.',
-              textAlign: TextAlign.center,
-              style: TextStyle(fontSize: 13, color: Colors.black87, fontWeight: FontWeight.w500),
-            ),
-            const SizedBox(height: 12),
-            SizedBox(
-              width: double.infinity,
-              height: 44,
-              child: ElevatedButton(
-                onPressed: () {
-                  // TODO: Arahkan kembali ke Form Pendaftaran Owner untuk daftar ulang
-                  // Navigator.push(context, MaterialPageRoute(builder: (_) => OwnerRegistrationScreen(userId: widget.userId)));
-                },
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: Colors.redAccent,
-                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-                  elevation: 0,
-                ),
-                child: const Text(
-                  'AJUKAN ULANG PENDAFTARAN',
-                  style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 13),
-                ),
-              ),
-            ),
-          ],
-        ),
+      return _buildBanner(
+        color: Colors.redAccent,
+        bg: Colors.red.shade50,
+        icon: Icons.cancel_outlined,
+        message: 'Maaf, pengajuan verifikasi Anda ditolak. Silakan ajukan ulang dengan data yang valid.',
+        buttonLabel: 'AJUKAN ULANG PENDAFTARAN',
+        onPressed: () => _openOwnerRegistration(context),
       );
     }
 
+    // 'none' -> tidak ada banner. 'verified' ditangani sebagai profil pemilik.
     return const SizedBox.shrink();
+  }
+
+  Widget _buildBanner({
+    required Color color,
+    required Color bg,
+    required IconData icon,
+    required String message,
+    required String buttonLabel,
+    required VoidCallback onPressed,
+    bool outlined = false,
+  }) {
+    return Container(
+      margin: const EdgeInsets.symmetric(horizontal: 20),
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: bg,
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: color.withOpacity(0.3)),
+      ),
+      child: Column(
+        children: [
+          Icon(icon, color: color, size: 28),
+          const SizedBox(height: 8),
+          Text(
+            message,
+            textAlign: TextAlign.center,
+            style: const TextStyle(
+              fontSize: 13,
+              color: Colors.black87,
+              fontWeight: FontWeight.w500,
+            ),
+          ),
+          const SizedBox(height: 12),
+          SizedBox(
+            width: double.infinity,
+            height: 44,
+            child: outlined
+                ? OutlinedButton(
+                    onPressed: onPressed,
+                    style: OutlinedButton.styleFrom(
+                      side: BorderSide(color: color),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(10),
+                      ),
+                    ),
+                    child: Text(
+                      buttonLabel,
+                      style: TextStyle(
+                        color: color,
+                        fontWeight: FontWeight.bold,
+                        fontSize: 13,
+                      ),
+                    ),
+                  )
+                : ElevatedButton(
+                    onPressed: onPressed,
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: color,
+                      elevation: 0,
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(10),
+                      ),
+                    ),
+                    child: Text(
+                      buttonLabel,
+                      style: const TextStyle(
+                        color: Colors.white,
+                        fontWeight: FontWeight.bold,
+                        fontSize: 13,
+                      ),
+                    ),
+                  ),
+          ),
+        ],
+      ),
+    );
   }
 }

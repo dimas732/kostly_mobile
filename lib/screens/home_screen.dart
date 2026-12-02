@@ -1,4 +1,5 @@
 import 'dart:ui';
+
 import 'package:flutter/material.dart';
 import 'package:firebase_auth/firebase_auth.dart'; // Ditambahkan untuk mengambil UID user aktif
 
@@ -23,6 +24,8 @@ class HomeScreen extends StatefulWidget {
 class _HomeScreenState extends State<HomeScreen> {
   final FirestoreService _firestoreService = FirestoreService();
 
+  late final _catalogue = _firestoreService.getDaftarKos();
+
   // 🔍 Filter pencarian (nama, lokasi, tipe kos, harga)
   KosFilter _filter = const KosFilter();
 
@@ -37,16 +40,14 @@ class _HomeScreenState extends State<HomeScreen> {
   // True jika ada pencarian / filter yang sedang aktif
   bool get _hasActiveFilter =>
       _filter.query.trim().isNotEmpty ||
-          _filter.location.trim().isNotEmpty ||
-          _filter.type != 'Semua' ||
-          !_filter.isPriceDefault;
+      _filter.location.trim().isNotEmpty ||
+      _filter.type != 'Semua' ||
+      !_filter.isPriceDefault;
 
   void _openDetail(KosModel kost) {
     Navigator.push(
       context,
-      MaterialPageRoute(
-        builder: (context) => DetailScreen(kost: kost),
-      ),
+      MaterialPageRoute(builder: (context) => DetailScreen(kost: kost)),
     );
   }
 
@@ -57,7 +58,7 @@ class _HomeScreenState extends State<HomeScreen> {
 
     Navigator.of(context).pushAndRemoveUntil(
       MaterialPageRoute(builder: (context) => const AuthGate()),
-          (route) => false,
+      (route) => false,
     );
   }
 
@@ -121,17 +122,19 @@ class _HomeScreenState extends State<HomeScreen> {
     // Daftar halaman utama berdasarkan urutan ikon BottomNavigationBar:
     final List<Widget> pages = [
       _buildHomeContent(),
-      const Center(child: Text('Halaman Cari / Explore', style: TextStyle(fontSize: 16, color: Colors.grey))),
+      const Center(
+        child: Text(
+          'Halaman Cari / Explore',
+          style: TextStyle(fontSize: 14, color: Colors.grey),
+        ),
+      ),
       const WishlistScreen(),
       ProfileScreen(userId: currentUserId),
     ];
 
     return Scaffold(
       backgroundColor: AppTheme.background,
-      body: IndexedStack(
-        index: _selectedBottomNav,
-        children: pages,
-      ),
+      body: IndexedStack(index: _selectedBottomNav, children: pages),
 
       // Dynamic Fluid Drag Navigation Bar
       bottomNavigationBar: SafeArea(
@@ -172,11 +175,13 @@ class _HomeScreenState extends State<HomeScreen> {
                       {'icon': Icons.person_rounded, 'label': 'Profil'},
                     ];
 
-                    final double itemWidth = constraints.maxWidth / items.length;
+                    final double itemWidth =
+                        constraints.maxWidth / items.length;
 
                     // Menghitung posisi bubble berdasarkan koordinat jari
                     void updatePositionFromOffset(Offset localPosition) {
-                      double pos = (localPosition.dx - (itemWidth / 2)) / itemWidth;
+                      double pos =
+                          (localPosition.dx - (itemWidth / 2)) / itemWidth;
                       pos = pos.clamp(0.0, (items.length - 1).toDouble());
 
                       setState(() {
@@ -253,8 +258,10 @@ class _HomeScreenState extends State<HomeScreen> {
                           // 2. Ikon dan teks navigasi
                           Row(
                             children: List.generate(items.length, (index) {
-                              final double distance = (_currentPos - index).abs();
-                              final double activeFactor = (1.0 - distance).clamp(0.0, 1.0);
+                              final double distance = (_currentPos - index)
+                                  .abs();
+                              final double activeFactor = (1.0 - distance)
+                                  .clamp(0.0, 1.0);
 
                               return Expanded(
                                 child: Row(
@@ -309,7 +316,7 @@ class _HomeScreenState extends State<HomeScreen> {
         children: [
           // 1. Header (Judul & Notifikasi & Logout)
           Padding(
-            padding: const EdgeInsets.fromLTRB(20, 16, 20, 12),
+            padding: const EdgeInsets.fromLTRB(20, 12, 20, 24),
             child: Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
@@ -321,12 +328,27 @@ class _HomeScreenState extends State<HomeScreen> {
                       fit: BoxFit.contain,
                     ),
                     const SizedBox(width: 8),
-                    Text(
-                      'KostLy',
-                      style: TextStyle(
-                        fontSize: 14,
-                        color: Colors.grey[600],
-                        fontWeight: FontWeight.w500,
+
+                    RichText(
+                      text: const TextSpan(
+                        children: [
+                          TextSpan(
+                            text: 'Kost',
+                            style: TextStyle(
+                              color: Color(0xFF1A82FF),
+                              fontSize: 21,
+                              fontWeight: FontWeight.w800,
+                            ),
+                          ),
+                          TextSpan(
+                            text: 'Ly',
+                            style: TextStyle(
+                              color: Color(0xFF55A9FF),
+                              fontSize: 21,
+                              fontWeight: FontWeight.w800,
+                            ),
+                          ),
+                        ],
                       ),
                     ),
                   ],
@@ -334,13 +356,18 @@ class _HomeScreenState extends State<HomeScreen> {
                 Row(
                   children: [
                     IconButton(
-                      onPressed: () {},
-                      icon: const Icon(Icons.notifications_none_rounded, size: 26),
-                      color: Colors.black87,
-                    ),
-                    IconButton(
-                      icon: const Icon(Icons.logout, size: 24, color: Colors.redAccent),
+                      tooltip: 'Keluar',
                       onPressed: _handleSignOut,
+                      icon: const Icon(
+                        Icons.logout_rounded,
+                        size: 20,
+                        color: Color(0xFFEF5350),
+                      ),
+                      style: IconButton.styleFrom(
+                        backgroundColor: const Color(0xFFFDECEC),
+                        fixedSize: const Size(40, 40),
+                        shape: const CircleBorder(),
+                      ),
                     ),
                   ],
                 ),
@@ -350,7 +377,7 @@ class _HomeScreenState extends State<HomeScreen> {
 
           // 2. Search Bar (ketuk untuk membuka halaman pencarian & filter)
           Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 20),
+            padding: const EdgeInsets.symmetric(horizontal: 12),
             child: InkWell(
               onTap: _openSearch,
               borderRadius: BorderRadius.circular(24),
@@ -358,8 +385,15 @@ class _HomeScreenState extends State<HomeScreen> {
                 height: 48,
                 padding: const EdgeInsets.symmetric(horizontal: 14),
                 decoration: BoxDecoration(
-                  color: Colors.grey[100],
+                  color: Colors.white,
                   borderRadius: BorderRadius.circular(24),
+                  boxShadow: [
+                    BoxShadow(
+                      color: Colors.black.withOpacity(0.06),
+                      blurRadius: 12,
+                      offset: const Offset(0, 4),
+                    ),
+                  ],
                 ),
                 child: Row(
                   children: [
@@ -374,49 +408,97 @@ class _HomeScreenState extends State<HomeScreen> {
                         overflow: TextOverflow.ellipsis,
                         style: TextStyle(
                           fontSize: 14,
-                          color: _hasActiveFilter ? Colors.black87 : Colors.grey,
+                          color: _hasActiveFilter
+                              ? Colors.black87
+                              : Colors.grey,
                         ),
                       ),
                     ),
                     if (_hasActiveFilter)
                       GestureDetector(
-                        onTap: () => setState(() => _filter = const KosFilter()),
+                        onTap: () =>
+                            setState(() => _filter = const KosFilter()),
                         child: const Padding(
                           padding: EdgeInsets.all(4),
-                          child: Icon(Icons.clear, size: 18, color: Colors.grey),
+                          child: Icon(
+                            Icons.clear,
+                            size: 18,
+                            color: Colors.grey,
+                          ),
                         ),
                       )
                     else
-                      const Icon(Icons.tune_rounded, size: 20, color: Colors.grey),
+                      Container(
+                        width: 36,
+                        height: 36,
+                        decoration: const BoxDecoration(
+                          color: Color(0xFFEEF3FF),
+                          shape: BoxShape.circle,
+                        ),
+                        child: const Icon(
+                          Icons.tune_rounded,
+                          size: 20,
+                          color: Color(0xFF1A82FF),
+                        ),
+                      ),
                   ],
                 ),
               ),
             ),
           ),
 
-          const SizedBox(height: 16),
+          const SizedBox(height: 14),
 
           // 3. Category Filter Chips (terhubung dengan filter tipe kos)
           SizedBox(
             height: 38,
             child: ListView.builder(
               scrollDirection: Axis.horizontal,
-              padding: const EdgeInsets.symmetric(horizontal: 20),
+              padding: const EdgeInsets.symmetric(horizontal: 12),
               itemCount: _categories.length,
               itemBuilder: (context, index) {
                 final category = _categories[index];
                 final isSelected = _filter.type == category;
+                final Color categoryColor = switch (category) {
+                  'Putra' => const Color(0xFFD9EEFF),
+                  'Putri' => const Color(0xFFFBE4E7),
+                  'Campur' => const Color(0xFFEAEAF3),
+                  _ => const Color(0xFFF0F1F3),
+                };
 
                 return Padding(
-                  padding: const EdgeInsets.only(right: 10),
+                  padding: const EdgeInsets.only(right:6),
                   child: ChoiceChip(
-                    label: Text(category),
+                    label: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        if (category != 'Semua') ...[
+                          Icon(
+                            category == 'Putra'
+                                ? Icons.man_rounded
+                                : category == 'Putri'
+                                ? Icons.woman_rounded
+                                : Icons.people_alt_rounded,
+                            size: 17,
+                            color: isSelected
+                                ? Colors.white
+                                : category == 'Putra'
+                                ? const Color(0xFF22759C)
+                                : category == 'Putri'
+                                ? const Color(0xFFB83F50)
+                                : const Color(0xFF343A40),
+                          ),
+                          const SizedBox(width: 2),
+                        ],
+                        Text(category),
+                      ],
+                    ),
                     selected: isSelected,
-                    selectedColor: AppTheme.primaryBlue,
-                    backgroundColor: Colors.grey[200],
+                    selectedColor: const Color(0xFF1A82FF),
+                    backgroundColor: categoryColor,
                     labelStyle: TextStyle(
-                      color: isSelected ? Colors.white : Colors.grey[700],
-                      fontWeight: isSelected ? FontWeight.bold : FontWeight.normal,
+                      color: isSelected ? Colors.white : const Color(0xFF343A40),
+                      fontWeight: FontWeight.w600,
                       fontSize: 13,
                     ),
                     shape: RoundedRectangleBorder(
@@ -445,19 +527,22 @@ class _HomeScreenState extends State<HomeScreen> {
           // 4. Katalog Kos (Grid Firestore + filter nama, lokasi, tipe, harga)
           Expanded(
             child: StreamBuilder<List<KosModel>>(
-              stream: _firestoreService.getDaftarKos(),
+              stream: _catalogue,
               builder: (context, snapshot) {
                 if (snapshot.connectionState == ConnectionState.waiting) {
                   return const Center(child: CircularProgressIndicator());
                 }
 
                 if (snapshot.hasError) {
-                  return Center(child: Text('Terjadi kesalahan: ${snapshot.error}'));
+                  return Center(
+                    child: Text('Terjadi kesalahan: ${snapshot.error}'),
+                  );
                 }
 
                 final List<KosModel> semuaKos = snapshot.data ?? [];
-                final List<KosModel> daftarKos =
-                semuaKos.where(_filter.matches).toList();
+                final List<KosModel> daftarKos = semuaKos
+                    .where(_filter.matches)
+                    .toList();
 
                 if (daftarKos.isEmpty) {
                   return const Center(
@@ -469,7 +554,10 @@ class _HomeScreenState extends State<HomeScreen> {
                 }
 
                 return GridView.builder(
-                  padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 8),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 20,
+                    vertical: 8,
+                  ),
                   gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
                     crossAxisCount: 2,
                     crossAxisSpacing: 14,
@@ -479,10 +567,7 @@ class _HomeScreenState extends State<HomeScreen> {
                   itemCount: daftarKos.length,
                   itemBuilder: (context, index) {
                     final kost = daftarKos[index];
-                    return KosCard(
-                      kost: kost,
-                      onTap: () => _openDetail(kost),
-                    );
+                    return KosCard(kost: kost, onTap: () => _openDetail(kost));
                   },
                 );
               },

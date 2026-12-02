@@ -1,17 +1,20 @@
 import 'dart:convert';
 import 'dart:typed_data';
+
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
+
+import '../core/app_theme.dart'; // Sesuaikan path folder app_theme.dart jika berbeda
 import '../models/kos_model.dart';
 import '../services/cloudinary_service.dart';
 import '../services/firestore_service.dart';
-import '../core/app_theme.dart'; // Sesuaikan path folder app_theme.dart jika berbeda
 
 class AddEditKosScreen extends StatefulWidget {
   final KosModel? kost;
+  final bool resubmit;
 
-  const AddEditKosScreen({super.key, this.kost});
+  const AddEditKosScreen({super.key, this.kost, this.resubmit = false});
 
   @override
   State<AddEditKosScreen> createState() => _AddEditKosScreenState();
@@ -68,7 +71,7 @@ class _AddEditKosScreenState extends State<AddEditKosScreen> {
   ];
   late Set<String> _selectedFasilitasKamar;
 
-  // --- STAGE 3: FOTO LAMA (URL/BASE64) & FOTO BARU (XFILE UNTUK CLOUDINARY) ---
+  // --- STAGE 3: FOTO LAMA & FOTO BARU (CLOUDINARY) ---
   late List<String> _existingImages;
   final List<XFile> _newPickedFiles = [];
   final Map<String, Uint8List> _previewBytesCache = {};
@@ -90,7 +93,9 @@ class _AddEditKosScreenState extends State<AddEditKosScreen> {
     _selectedFasilitasArea = Set<String>.from(kos?.fasilitasArea ?? const []);
 
     _totalKamarController = TextEditingController(
-      text: (kos != null && kos.totalKamar > 0) ? kos.totalKamar.toString() : '',
+      text: (kos != null && kos.totalKamar > 0)
+          ? kos.totalKamar.toString()
+          : '',
     );
     _kamarTersediaController = TextEditingController(
       text: kos != null ? kos.kamarTersedia.toString() : '',
@@ -137,13 +142,19 @@ class _AddEditKosScreenState extends State<AddEditKosScreen> {
         _showMessage('Nama kos wajib diisi.');
         return false;
       }
+      if (_alamatController.text.trim().isEmpty) {
+        _showMessage('Alamat kos wajib diisi.');
+        return false;
+      }
       final harga = int.tryParse(_hargaController.text.trim()) ?? 0;
       if (harga <= 0) {
         _showMessage('Masukkan harga sewa per bulan yang valid.');
         return false;
       }
       if (_isIncludeListrik == null) {
-        _showMessage('Pilih apakah harga sewa sudah termasuk listrik atau tidak.');
+        _showMessage(
+          'Pilih apakah harga sewa sudah termasuk listrik atau tidak.',
+        );
         return false;
       }
     } else if (step == 1) {
@@ -267,7 +278,6 @@ class _AddEditKosScreenState extends State<AddEditKosScreen> {
     setState(() => _isSaving = true);
 
     try {
-      // 1. Upload foto baru ke Cloudinary dan kumpulkan link secure_url-nya
       List<String> uploadedUrls = const [];
       if (_newPickedFiles.isNotEmpty) {
         uploadedUrls = await _cloudinaryService.uploadMultipleImages(
@@ -276,7 +286,6 @@ class _AddEditKosScreenState extends State<AddEditKosScreen> {
         );
       }
 
-      // 2. Gabungkan foto lama yang dipertahankan + link baru dari Cloudinary
       final List<String> finalImages = [
         ..._existingImages,
         ...uploadedUrls,
@@ -295,6 +304,12 @@ class _AddEditKosScreenState extends State<AddEditKosScreen> {
 
       final kosModel = KosModel(
         id: widget.kost?.id ?? '',
+        verificationStatus: (widget.kost == null || widget.resubmit)
+            ? 'pending'
+            : widget.kost!.verificationStatus,
+        telegramNotified: (widget.kost == null || widget.resubmit)
+            ? false
+            : widget.kost!.telegramNotified,
         name: _namaKosController.text.trim(),
         address: _alamatController.text.trim(),
         description: _deskripsiController.text.trim(),
@@ -319,17 +334,18 @@ class _AddEditKosScreenState extends State<AddEditKosScreen> {
             : _ukuranKamarController.text.trim(),
       );
 
-      // 3. Simpan link & data kos ke Firestore
       if (widget.kost == null) {
         await _firestoreService.addKost(kosModel);
+      } else if (widget.resubmit) {
+        await _firestoreService.resubmit(kosModel);
       } else {
         await _firestoreService.updateKost(kosModel);
       }
 
       if (!mounted) return;
       _showMessage(
-        widget.kost == null
-            ? 'Foto berhasil di-upload & data kos tersimpan!'
+        (widget.kost == null || widget.resubmit)
+            ? 'Kos tersimpan. Pengajuan masuk antrean Telegram.'
             : 'Perubahan data kos berhasil disimpan!',
       );
       Navigator.of(context).pop(true);
@@ -345,7 +361,7 @@ class _AddEditKosScreenState extends State<AddEditKosScreen> {
   @override
   Widget build(BuildContext context) {
     final isEdit = widget.kost != null;
-    final Color primaryBlue = Theme.of(context).colorScheme.primary;
+    final Color primaryBlue = AppTheme.primaryBlue;
     final Color lightTheme = primaryBlue.withValues(alpha: 0.12);
 
     return PopScope(
@@ -704,14 +720,16 @@ class _AddEditKosScreenState extends State<AddEditKosScreen> {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text(
-            'Pilih beberapa foto sekaligus (maksimal $_maxImages foto). Foto baru akan di-upload ke Cloudinary lalu link-nya disimpan ke Firestore saat tombol Simpan Kos ditekan.',
+            'Pilih beberapa foto sekaligus (maksimal $_maxImages foto). Foto baru akan di-upload ke Cloudinary saat tombol Simpan Kos ditekan.',
             style: TextStyle(fontSize: 13, color: Colors.grey.shade600),
           ),
           const SizedBox(height: 14),
           SizedBox(
             width: double.infinity,
             child: OutlinedButton.icon(
-              onPressed: (_isPickingImages || _isSaving) ? null : _pickMultipleImages,
+              onPressed: (_isPickingImages || _isSaving)
+                  ? null
+                  : _pickMultipleImages,
               icon: _isPickingImages
                   ? SizedBox(
                 width: 16,
@@ -724,7 +742,7 @@ class _AddEditKosScreenState extends State<AddEditKosScreen> {
                   : Icon(Icons.cloud_upload_outlined, color: primaryBlue),
               label: Text(
                 _isPickingImages
-                    ? 'Memilih foto...'
+                    ? 'Memproses foto...'
                     : 'Pilih Banyak Foto ($_totalSelectedImages/$_maxImages)',
                 style: TextStyle(color: primaryBlue, fontWeight: FontWeight.w600),
               ),
@@ -768,18 +786,10 @@ class _AddEditKosScreenState extends State<AddEditKosScreen> {
               ),
               itemBuilder: (context, index) {
                 if (index < _existingImages.length) {
-                  return _buildExistingImageTile(
-                    _existingImages[index],
-                    index,
-                    primaryBlue,
-                  );
+                  return _buildExistingImageTile(_existingImages[index], index);
                 }
                 final newIndex = index - _existingImages.length;
-                return _buildNewFileTile(
-                  _newPickedFiles[newIndex],
-                  newIndex,
-                  primaryBlue,
-                );
+                return _buildNewFileTile(_newPickedFiles[newIndex], newIndex, primaryBlue);
               },
             ),
         ],
@@ -787,11 +797,7 @@ class _AddEditKosScreenState extends State<AddEditKosScreen> {
     );
   }
 
-  Widget _buildExistingImageTile(
-      String imageStr,
-      int index,
-      Color primaryBlue,
-      ) {
+  Widget _buildExistingImageTile(String imageStr, int index) {
     Widget preview;
 
     if (imageStr.startsWith('http://') || imageStr.startsWith('https://')) {
@@ -1020,7 +1026,9 @@ class _AddEditKosScreenState extends State<AddEditKosScreen> {
                   ),
                 )
                     : Text(
-                  isLastStep ? 'Simpan Kos' : 'Berikutnya',
+                  isLastStep
+                      ? (widget.resubmit ? 'Ajukan Ulang' : 'Simpan Kos')
+                      : 'Berikutnya',
                   style: const TextStyle(
                     color: Colors.white,
                     fontWeight: FontWeight.bold,
