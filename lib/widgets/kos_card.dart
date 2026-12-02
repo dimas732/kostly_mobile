@@ -81,14 +81,26 @@ class KosCard extends StatelessWidget {
                             color: Color(0xFF242424),
                           ),
                         ),
-                        Text(
-                          kost.address,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(
-                            fontSize: 11,
-                            color: Colors.grey[600],
-                          ),
+                        Row(
+                          children: [
+                            const Icon(
+                              Icons.location_on_outlined,
+                              size: 13,
+                              color: Color(0xFF8B95A1),
+                            ),
+                            const SizedBox(width: 3),
+                            Expanded(
+                              child: Text(
+                                kost.address,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: const TextStyle(
+                                  fontSize: 11,
+                                  color: Color(0xFF8B95A1),
+                                ),
+                              ),
+                            ),
+                          ],
                         ),
                         RichText(
                           maxLines: 1,

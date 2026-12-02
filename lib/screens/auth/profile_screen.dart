@@ -24,8 +24,8 @@ class ProfileScreen extends StatefulWidget {
 }
 
 class _ProfileScreenState extends State<ProfileScreen> {
-  static const Color _blue = Color(0xFF2B8EFF);
-  static const Color _softBlue = Color(0xFFEBF3FE);
+  static const Color _blue = Color(0xFF1A82FF);
+  static const Color _softBlue = Color(0xFFD9EEFF);
 
   final FirestoreService _firestoreService = FirestoreService();
 
@@ -34,7 +34,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: Colors.grey[100],
+      backgroundColor: const Color(0xFFF7F8FA),
       appBar: AppBar(
         title: const Text(
           'Profil Saya',
@@ -44,8 +44,9 @@ class _ProfileScreenState extends State<ProfileScreen> {
             color: Colors.black87,
           ),
         ),
-        backgroundColor: Colors.white,
-        elevation: 0.5,
+        backgroundColor: const Color(0xFFF7F8FA),
+        elevation: 0,
+        scrolledUnderElevation: 0,
         iconTheme: const IconThemeData(color: Colors.black87),
         actions: [
           IconButton(
@@ -129,8 +130,25 @@ class _ProfileScreenState extends State<ProfileScreen> {
   ) {
     return Container(
       width: double.infinity,
-      color: Colors.white,
-      padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 22),
+      margin: const EdgeInsets.symmetric(
+        horizontal: 20,
+        vertical: 8,
+      ),
+      padding: const EdgeInsets.symmetric(
+        horizontal: 16,
+        vertical: 16,
+      ),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(18),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withOpacity(0.04),
+            blurRadius: 12,
+            offset: const Offset(0, 4),
+          ),
+        ],
+      ),
       child: Row(
         children: [
           CircleAvatar(
@@ -165,7 +183,9 @@ class _ProfileScreenState extends State<ProfileScreen> {
                     vertical: 3,
                   ),
                   decoration: BoxDecoration(
-                    color: (isOwner ? Colors.green : _blue).withOpacity(0.12),
+                    color: isOwner
+                        ? Colors.green.withOpacity(0.12)
+                        : const Color(0xFFD9EEFF),
                     borderRadius: BorderRadius.circular(6),
                   ),
                   child: Row(
@@ -348,26 +368,41 @@ class _ProfileScreenState extends State<ProfileScreen> {
     String status,
   ) {
     return [
-      Container(
-        margin: const EdgeInsets.symmetric(horizontal: 20),
-        padding: const EdgeInsets.symmetric(vertical: 16),
-        decoration: BoxDecoration(
-          color: Colors.white,
-          borderRadius: BorderRadius.circular(14),
-        ),
-        child: Row(
-          mainAxisAlignment: MainAxisAlignment.spaceEvenly,
-          children: [
-            _buildStatItem(
-              Icons.bookmark_border,
-              '$favoriteCount',
-              'Disimpan',
-              _blue,
+      Row(
+        children: [
+          Expanded(
+            child: Container(
+              margin: const EdgeInsets.only(left: 20, right: 6),
+              padding: const EdgeInsets.symmetric(vertical: 16),
+              decoration: BoxDecoration(
+                color: Colors.white,
+                borderRadius: BorderRadius.circular(16),
+              ),
+              child: _buildStatItem(
+                Icons.bookmark_border,
+                '$favoriteCount',
+                'Disimpan',
+                _blue,
+              ),
             ),
-            Container(height: 30, width: 1, color: Colors.grey.shade200),
-            _buildStatItem(Icons.home_outlined, '0', 'Kost Disewa', _blue),
-          ],
-        ),
+          ),
+          Expanded(
+            child: Container(
+              margin: const EdgeInsets.only(left: 6, right: 20),
+              padding: const EdgeInsets.symmetric(vertical: 16),
+              decoration: BoxDecoration(
+                color: Colors.white,
+                borderRadius: BorderRadius.circular(16),
+              ),
+              child: _buildStatItem(
+                Icons.home_outlined,
+                '0',
+                'Disewa',
+                _blue,
+              ),
+            ),
+          ),
+        ],
       ),
       const SizedBox(height: 12),
 
@@ -635,18 +670,23 @@ class _ProfileScreenState extends State<ProfileScreen> {
     return ListTile(
       contentPadding: EdgeInsets.zero,
       leading: Container(
-        padding: const EdgeInsets.all(8),
+        width: 42,
+        height: 42,
         decoration: BoxDecoration(
-          color: _softBlue,
-          borderRadius: BorderRadius.circular(8),
+          color: const Color(0xFFD9EEFF),
+          borderRadius: BorderRadius.circular(12),
         ),
-        child: Icon(icon, color: _blue),
+        child: Icon(
+          icon,
+          color: const Color(0xFF1A82FF),
+          size: 21,
+        ),
       ),
       title: Text(
         title,
         style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w600),
       ),
-      trailing: const Icon(Icons.chevron_right, color: Colors.grey),
+      trailing: const Icon(Icons.chevron_right, color: Color(0xFF9CA3AF), size: 22,),
       onTap: onTap,
     );
   }
@@ -663,7 +703,11 @@ class _ProfileScreenState extends State<ProfileScreen> {
             Navigator.of(context).popUntil((route) => route.isFirst);
             await AuthService().signOut();
           },
-          icon: const Icon(Icons.logout_rounded, color: Colors.redAccent),
+          icon: const Icon(
+            Icons.logout_rounded,
+            color: Color(0xFFE53935),
+            size: 20,
+          ),
           label: const Text(
             'Keluar',
             style: TextStyle(
@@ -722,6 +766,63 @@ class _ProfileScreenState extends State<ProfileScreen> {
     }
 
     // 'none' -> tidak ada banner. 'verified' ditangani sebagai profil pemilik.
+    if (status == 'none') {
+      return Container(
+        width: double.infinity,
+        margin: const EdgeInsets.symmetric(horizontal: 20),
+        padding: const EdgeInsets.all(20),
+        decoration: BoxDecoration(
+          color: const Color(0xFF1A82FF),
+          borderRadius: BorderRadius.circular(18),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const Text(
+              'Punya Kamar Kost Kosong?',
+              style: TextStyle(
+                color: Colors.white,
+                fontSize: 17,
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+            const SizedBox(height: 8),
+            const Text(
+              'Daftarkan kos milikmu dan jangkau lebih banyak calon penyewa melalui KostLy.',
+              style: TextStyle(
+                color: Colors.white,
+                fontSize: 12,
+                height: 1.5,
+              ),
+            ),
+            const SizedBox(height: 16),
+            SizedBox(
+              width: double.infinity,
+              height: 44,
+              child: ElevatedButton(
+                onPressed: () => _openOwnerRegistration(context),
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: const Color(0xFFFFA726),
+                  foregroundColor: Colors.white,
+                  elevation: 0,
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                ),
+                child: const Text(
+                  'Daftar Jadi Pemilik Kos',
+                  style: TextStyle(
+                    fontWeight: FontWeight.w700,
+                    fontSize: 13,
+                  ),
+                ),
+              ),
+            ),
+          ],
+        ),
+      );
+    }
+
     return const SizedBox.shrink();
   }
 
