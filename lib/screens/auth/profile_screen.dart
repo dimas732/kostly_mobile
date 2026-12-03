@@ -11,6 +11,7 @@ import '../../models/user_model.dart';
 import '../../widgets/kos_thumbnail.dart';
 import 'settings_screen.dart';
 import 'package:kost_ly/screens/help_center_screen.dart';
+import '../about_kostly_screen.dart';
 
 import 'package:intl/intl.dart';
 
@@ -415,12 +416,12 @@ class _ProfileScreenState extends State<ProfileScreen> {
       const SizedBox(height: 12),
 
       _buildMenuCard('Lainnya', [
-        if (status == 'none' || status == 'rejected')
-          _buildMenuTile(
-            icon: Icons.storefront_outlined,
-            title: 'Daftar Jadi Pemilik Kos',
-            onTap: () => _openOwnerRegistration(context),
-          ),
+        // if (status == 'none' || status == 'rejected')
+        //   _buildMenuTile(
+        //     icon: Icons.storefront_outlined,
+        //     title: 'Daftar Jadi Pemilik Kos',
+        //     onTap: () => _openOwnerRegistration(context),
+        //   ),
         _buildMenuTile(
           icon: Icons.help_outline_rounded,
           title: 'Pusat Bantuan',
@@ -429,6 +430,18 @@ class _ProfileScreenState extends State<ProfileScreen> {
               context,
               MaterialPageRoute(
                 builder: (_) => const HelpCenterScreen(),
+              ),
+            );
+          },
+        ),
+        _buildMenuTile(
+          icon: Icons.info_outline_rounded,
+          title: 'Tentang KostLy',
+          onTap: () {
+            Navigator.push(
+              context,
+              MaterialPageRoute(
+                builder: (_) => const AboutKostlyScreen(),
               ),
             );
           },
