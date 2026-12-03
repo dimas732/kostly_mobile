@@ -6,6 +6,7 @@ import '../models/kos_model.dart';
 import '../services/firestore_service.dart';
 import '../widgets/kos_card.dart';
 import 'details_kos_screen.dart';
+import 'package:flutter/foundation.dart';
 
 class WishlistScreen extends StatefulWidget {
   const WishlistScreen({super.key});
@@ -16,6 +17,26 @@ class WishlistScreen extends StatefulWidget {
 
 class _WishlistScreenState extends State<WishlistScreen> {
   String selectedFilter = 'Semua';
+  late final String currentUserId;
+  late final Stream<DocumentSnapshot> userStream;
+
+  List<String>? cachedFavoriteIds;
+  Stream<List<KosModel>>? cachedFavoriteStream;
+
+  @override
+  void initState() {
+    super.initState();
+
+    currentUserId =
+        FirebaseAuth.instance.currentUser?.uid ?? '';
+
+    if (currentUserId.isNotEmpty) {
+      userStream = FirebaseFirestore.instance
+          .collection('users')
+          .doc(currentUserId)
+          .snapshots();
+    }
+  }
 
   Widget _buildFilterChip(String title, int count) {
     final bool isSelected = selectedFilter == title;
@@ -68,6 +89,20 @@ class _WishlistScreenState extends State<WishlistScreen> {
     );
   }
 
+  Stream<List<KosModel>> _getFavoriteStream(
+      List<String> ids) {
+
+    if (cachedFavoriteStream == null ||
+        !listEquals(cachedFavoriteIds, ids)) {
+
+      cachedFavoriteIds = List<String>.from(ids);
+
+      cachedFavoriteStream =
+          FirestoreService().getFavoriteKos(ids);
+    }
+
+    return cachedFavoriteStream!;
+  }
   void _openDetail(BuildContext context, KosModel kost) {
     Navigator.push(
       context,
@@ -79,7 +114,6 @@ class _WishlistScreenState extends State<WishlistScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final String currentUserId = FirebaseAuth.instance.currentUser?.uid ?? '';
     final FirestoreService firestoreService = FirestoreService();
 
     return Scaffold(
@@ -93,10 +127,7 @@ class _WishlistScreenState extends State<WishlistScreen> {
         ),
       )
           : StreamBuilder<DocumentSnapshot>(
-        stream: FirebaseFirestore.instance
-            .collection('users')
-            .doc(currentUserId)
-            .snapshots(),
+        stream: userStream,
         builder: (context, userSnapshot) {
           if (userSnapshot.connectionState == ConnectionState.waiting) {
             return const Center(child: CircularProgressIndicator());
@@ -111,9 +142,10 @@ class _WishlistScreenState extends State<WishlistScreen> {
 
           if (favoriteIds.isEmpty) {
             return SafeArea(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
+                child: SingleChildScrollView(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
                   Padding(
                     padding: const EdgeInsets.fromLTRB(20, 20, 20, 12),
                     child: Column(
@@ -149,37 +181,41 @@ class _WishlistScreenState extends State<WishlistScreen> {
                     ),
                   ),
 
-                  Expanded(
-                    child: Center(
-                      child: Column(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Icon(
-                            Icons.favorite_border_rounded,
-                            size: 64,
-                            color: Colors.grey[400],
+                      Center(
+                        child: Padding(
+                          padding: const EdgeInsets.all(30),
+                          child: Column(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Icon(
+                                Icons.favorite_border_rounded,
+                                size: 64,
+                                color: Colors.grey[400],
+                              ),
+                              const SizedBox(height: 12),
+                              const Text(
+                                'Belum ada kos yang disukai',
+                                style: TextStyle(
+                                  fontSize: 15,
+                                  color: Colors.grey,
+                                  fontWeight: FontWeight.w500,
+                                ),
+                              ),
+                            ],
                           ),
-                          const SizedBox(height: 12),
-                          const Text(
-                            'Belum ada kos yang disukai',
-                            style: TextStyle(
-                              fontSize: 15,
-                              color: Colors.grey,
-                              fontWeight: FontWeight.w500,
-                            ),
-                          ),
-                        ],
+                        ),
                       ),
-                    ),
-                  ),
                 ],
               ),
+            ),
             );
           }
 
           // Menggunakan method getFavoriteKos dari FirestoreService
           return StreamBuilder<List<KosModel>>(
-            stream: firestoreService.getFavoriteKos(favoriteIds.cast<String>()),
+            stream: _getFavoriteStream(
+                favoriteIds.cast<String>()
+            ),
             builder: (context, kosSnapshot) {
               if (kosSnapshot.connectionState == ConnectionState.waiting) {
                 return const Center(child: CircularProgressIndicator());
@@ -210,37 +246,61 @@ class _WishlistScreenState extends State<WishlistScreen> {
               }).toList();
 
               return SafeArea(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Padding(
-                      padding: const EdgeInsets.fromLTRB(20, 20, 20, 12),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Row(
+                child: SingleChildScrollView(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                    Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        // HEADER BIRU
+                        Container(
+                          width: double.infinity,
+                          margin: const EdgeInsets.fromLTRB(20, 20, 20, 14),
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 16,
+                            vertical: 16,
+                          ),
+                          decoration: BoxDecoration(
+                            color: const Color(0xFF1A82FF),
+                            borderRadius: BorderRadius.circular(16),
+                          ),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
+                              Row(
+                                children: [
+                                  const Text(
+                                    'Favorit Saya',
+                                    style: TextStyle(
+                                      fontSize: 21,
+                                      fontWeight: FontWeight.w700,
+                                      color: Colors.white,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                              const SizedBox(height: 7),
                               const Text(
-                                'Favorit Saya',
+                                'Daftar hunian idaman yang telah kamu simpan untuk disurvei.',
                                 style: TextStyle(
-                                  fontSize: 21,
-                                  fontWeight: FontWeight.w700,
-                                  color: Color(0xFF242424),
+                                  fontSize: 12,
+                                  color: Color(0xFFEAF4FF),
+                                  height: 1.4,
                                 ),
                               ),
                             ],
                           ),
-                          const SizedBox(height: 5),
-                          const SizedBox(height: 16),
+                        ),
 
-                          SingleChildScrollView(
+                        // FILTER TETAP ADA
+                        Padding(
+                          padding: const EdgeInsets.symmetric(horizontal: 20),
+                          child: SingleChildScrollView(
                             scrollDirection: Axis.horizontal,
                             child: Row(
                               children: [
-                                _buildFilterChip(
-                                  'Semua',
-                                  favoriteKosList.length,
-                                ),
+                                _buildFilterChip('Semua', favoriteKosList.length),
                                 const SizedBox(width: 8),
                                 _buildFilterChip(
                                   'Masih Tersedia',
@@ -258,12 +318,13 @@ class _WishlistScreenState extends State<WishlistScreen> {
                               ],
                             ),
                           ),
-                        ],
-                      ),
+                        ),
+                      ],
                     ),
 
-                    Expanded(
-                      child: GridView.builder(
+                    GridView.builder(
+                        shrinkWrap: true,
+                        physics: const NeverScrollableScrollPhysics(),
                         padding: const EdgeInsets.symmetric(
                           horizontal: 20,
                           vertical: 8,
@@ -283,7 +344,6 @@ class _WishlistScreenState extends State<WishlistScreen> {
                           );
                         },
                       ),
-                    ),
                     Padding(
                       padding: const EdgeInsets.fromLTRB(20, 8, 20, 16),
                       child: Container(
@@ -327,7 +387,8 @@ class _WishlistScreenState extends State<WishlistScreen> {
                         ),
                       ),
                     ),
-                  ],
+                    ],
+                  ),
                 ),
               );
             },
