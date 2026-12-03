@@ -55,7 +55,8 @@ class KosCard extends StatelessWidget {
               children: [
                 // 1. Gambar Base64 dari Lokal
                 ClipRRect(
-                  borderRadius: const BorderRadius.vertical(top: Radius.circular(18)),
+                  borderRadius: const BorderRadius.vertical(
+                      top: Radius.circular(18)),
                   child: SizedBox(
                     height: 115,
                     width: double.infinity,
@@ -102,6 +103,7 @@ class KosCard extends StatelessWidget {
                             ),
                           ],
                         ),
+                        _KosFacilityChips(kost: kost),
                         RichText(
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
@@ -248,6 +250,7 @@ class KosCard extends StatelessWidget {
 
     return harga.toString();
   }
+
   // Widget helper untuk merender Base64 atau gambar standar
   Widget _buildImageWidget() {
     try {
@@ -258,7 +261,9 @@ class KosCard extends StatelessWidget {
 
         // Jika string mengandung format data:image (Base64)
         if (imgStr.contains('base64,')) {
-          final base64String = imgStr.split(',').last;
+          final base64String = imgStr
+              .split(',')
+              .last;
           final decodedBytes = base64Decode(base64String);
           return Image.memory(
             decodedBytes,
@@ -287,3 +292,42 @@ class KosCard extends StatelessWidget {
     );
   }
 }
+  class _KosFacilityChips extends StatelessWidget {
+    final KosModel kost;
+    const _KosFacilityChips({required this.kost});
+
+    Widget _chip(String text) => Container(
+      constraints: const BoxConstraints(maxWidth: 70),
+      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 3),
+      decoration: BoxDecoration(
+        color: const Color(0xFFEAF3FF),
+        borderRadius: BorderRadius.circular(6),
+      ),
+      child: Text(
+        text,
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
+        style: const TextStyle(
+          fontSize: 9,
+          color: Color(0xFF46566B),
+          fontWeight: FontWeight.w600,
+        ),
+      ),
+    );
+
+    @override
+    Widget build(BuildContext context) {
+      final all = [...kost.fasilitasKamar, ...kost.fasilitasArea];
+      if (all.isEmpty) return const SizedBox.shrink();
+      final shown = all.take(3).toList();
+      final extra = all.length - shown.length;
+      return Wrap(
+        spacing: 4,
+        runSpacing: 4,
+        children: [
+          for (final f in shown) _chip(f),
+          if (extra > 0) _chip('+$extra'),
+        ],
+      );
+    }
+  }
