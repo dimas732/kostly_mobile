@@ -3,6 +3,8 @@ import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
 import 'package:url_launcher/url_launcher.dart';
+import 'package:firebase_auth/firebase_auth.dart';
+import 'package:cloud_firestore/cloud_firestore.dart';
 
 import '../core/app_theme.dart';
 import '../models/kos_model.dart';
@@ -102,11 +104,30 @@ class _DetailScreenState extends State<DetailScreen> {
     setState(() => _isOpeningWhatsApp = true);
 
     try {
+      // Membuka WhatsApp pemilik kos
       await _whatsAppService.openKosOwnerChat(kos);
+
+      // Mencatat aktivitas pengguna
+      final user = FirebaseAuth.instance.currentUser;
+
+      if (user != null) {
+        try {
+          await FirebaseFirestore.instance
+              .collection('users')
+              .doc(user.uid)
+              .set({
+            'contactCount': FieldValue.increment(1),
+          }, SetOptions(merge: true));
+        } catch (e) {
+          debugPrint('Gagal mencatat aktivitas kontak: $e');
+        }
+      }
     } catch (e) {
       if (!mounted) return;
+
       final message =
       e is StateError ? e.message : 'Gagal membuka WhatsApp: $e';
+
       ScaffoldMessenger.of(context)
         ..hideCurrentSnackBar()
         ..showSnackBar(SnackBar(content: Text(message)));

@@ -89,6 +89,8 @@ class _ProfileScreenState extends State<ProfileScreen> {
               .trim();
           final int favoriteCount =
               (userData['favorites'] as List?)?.length ?? 0;
+          final int contactCount =
+              (userData['contactCount'] as num?)?.toInt() ?? 0;
 
           // Pemilik = role 'owner' (sama seperti AuthGate) atau sudah terverifikasi
           final bool isOwner =
@@ -105,6 +107,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                   ..._buildSeekerSections(
                     context,
                     favoriteCount,
+                    contactCount,
                     verificationStatus,
                   ),
                 const SizedBox(height: 12),
@@ -365,6 +368,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
   List<Widget> _buildSeekerSections(
     BuildContext context,
     int favoriteCount,
+    int contactCount,
     String status,
   ) {
     return [
@@ -379,9 +383,9 @@ class _ProfileScreenState extends State<ProfileScreen> {
                 borderRadius: BorderRadius.circular(16),
               ),
               child: _buildStatItem(
-                Icons.bookmark_border,
+                Icons.favorite_border_rounded,
                 '$favoriteCount',
-                'Disimpan',
+                'Kost Favorit',
                 _blue,
               ),
             ),
@@ -395,9 +399,9 @@ class _ProfileScreenState extends State<ProfileScreen> {
                 borderRadius: BorderRadius.circular(16),
               ),
               child: _buildStatItem(
-                Icons.home_outlined,
-                '0',
-                'Disewa',
+                Icons.phone_outlined,
+                '$contactCount',
+                'Kost Dihubungi',
                 _blue,
               ),
             ),
