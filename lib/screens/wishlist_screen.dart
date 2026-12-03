@@ -129,25 +129,6 @@ class _WishlistScreenState extends State<WishlistScreen> {
                                 color: Color(0xFF242424),
                               ),
                             ),
-                            const SizedBox(width: 8),
-                            Container(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 9,
-                                vertical: 4,
-                              ),
-                              decoration: BoxDecoration(
-                                color: const Color(0xFFD9EEFF),
-                                borderRadius: BorderRadius.circular(12),
-                              ),
-                              child: const Text(
-                                '0 Kost',
-                                style: TextStyle(
-                                  fontSize: 11,
-                                  fontWeight: FontWeight.w600,
-                                  color: Color(0xFF287DB8),
-                                ),
-                              ),
-                            ),
                           ],
                         ),
                         const SizedBox(height: 5),
@@ -245,25 +226,6 @@ class _WishlistScreenState extends State<WishlistScreen> {
                                   fontSize: 21,
                                   fontWeight: FontWeight.w700,
                                   color: Color(0xFF242424),
-                                ),
-                              ),
-                              const SizedBox(width: 8),
-                              Container(
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 9,
-                                  vertical: 4,
-                                ),
-                                decoration: BoxDecoration(
-                                  color: const Color(0xFFD9EEFF),
-                                  borderRadius: BorderRadius.circular(12),
-                                ),
-                                child: Text(
-                                  '$totalFavorit Kost',
-                                  style: const TextStyle(
-                                    fontSize: 11,
-                                    fontWeight: FontWeight.w600,
-                                    color: Color(0xFF287DB8),
-                                  ),
                                 ),
                               ),
                             ],
