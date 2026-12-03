@@ -151,6 +151,14 @@ class AboutKostlyScreen extends StatelessWidget {
                     subtitle:
                     'Tanya ketersediaan kamar langsung via WhatsApp dan cek lokasi akurat di Google Maps.',
                   ),
+                  const SizedBox(height: 12),
+                  _buildFeatureRow(
+                    icon: Icons.electric_bolt_outlined,
+                    color: const Color(0xFF57224A),
+                    title: 'Kalkulator Estimasi Biaya Listrik',
+                    subtitle:
+                    'Hitung estimasi biaya listrik yang akan anda kenakan dengan peralatan elektronik yang anda bawa.',
+                  ),
                 ],
               ),
             ),

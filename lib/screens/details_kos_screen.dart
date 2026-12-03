@@ -1,15 +1,16 @@
 import 'dart:convert';
 import 'dart:typed_data';
 
+import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:url_launcher/url_launcher.dart';
-import 'package:firebase_auth/firebase_auth.dart';
-import 'package:cloud_firestore/cloud_firestore.dart';
 
 import '../core/app_theme.dart';
 import '../models/kos_model.dart';
 import '../services/whatsapp_service.dart';
 import '../widgets/kos_reviews_section.dart';
+import 'electricity_calculator_screen.dart';
 
 class DetailScreen extends StatefulWidget {
   final KosModel kost;
@@ -104,12 +105,9 @@ class _DetailScreenState extends State<DetailScreen> {
     setState(() => _isOpeningWhatsApp = true);
 
     try {
-      // Membuka WhatsApp pemilik kos
       await _whatsAppService.openKosOwnerChat(kos);
 
-      // Mencatat aktivitas pengguna
       final user = FirebaseAuth.instance.currentUser;
-
       if (user != null) {
         try {
           await FirebaseFirestore.instance
@@ -526,6 +524,7 @@ class _DetailScreenState extends State<DetailScreen> {
       ),
     );
   }
+
   IconData _facilityIcon(String name) {
     final n = name.toLowerCase();
 
@@ -679,6 +678,7 @@ class _DetailScreenState extends State<DetailScreen> {
     final ukuran = (kos.ukuranKamar ?? '').trim();
     final kamar = kos.fasilitasKamar;
     final area = kos.fasilitasArea;
+    final showCalculatorButton = !kos.includeListrik;
 
     return Container(
       width: double.infinity,
@@ -727,6 +727,43 @@ class _DetailScreenState extends State<DetailScreen> {
               ),
             ],
           ),
+          if (showCalculatorButton) ...[
+            const SizedBox(height: 12),
+            SizedBox(
+              width: double.infinity,
+              child: OutlinedButton.icon(
+                onPressed: () {
+                  Navigator.push(
+                    context,
+                    MaterialPageRoute(
+                      builder: (_) => const ElectricityCalculatorScreen(),
+                    ),
+                  );
+                },
+                style: OutlinedButton.styleFrom(
+                  foregroundColor: AppTheme.primaryBlue,
+                  side: BorderSide(
+                    color: AppTheme.primaryBlue.withValues(alpha: 0.4),
+                  ),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 14,
+                    vertical: 11,
+                  ),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                ),
+                icon: const Icon(Icons.bolt_outlined, size: 18),
+                label: const Text(
+                  'Hitung Estimasi Biaya Listrik',
+                  style: TextStyle(
+                    fontSize: 12.5,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+              ),
+            ),
+          ],
           const SizedBox(height: 24),
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,

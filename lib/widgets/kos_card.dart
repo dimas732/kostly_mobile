@@ -1,10 +1,12 @@
-import 'package:flutter/material.dart';
-import 'package:firebase_auth/firebase_auth.dart';
+import 'dart:convert';
+
 import 'package:cloud_firestore/cloud_firestore.dart';
-import 'dart:convert'; // Wajib ada untuk decode Base64
+import 'package:firebase_auth/firebase_auth.dart';
+import 'package:flutter/material.dart';
+
+import '../core/app_theme.dart';
 import '../models/kos_model.dart';
 import '../services/firestore_service.dart';
-import '../core/app_theme.dart';
 
 class KosCard extends StatelessWidget {
   final KosModel kost;
@@ -30,10 +32,6 @@ class KosCard extends StatelessWidget {
       _ => const Color(0xFF585878),
     };
 
-    // Mengambil gambar pertama dari list 'images' (Base64)
-    // Pastikan di model KosModel kamu nama list gambarnya 'images'
-    // (Jika di model namanya berbeda, sesuaikan misal kost.imageUrls)
-
     return GestureDetector(
       onTap: onTap,
       child: Container(
@@ -42,7 +40,7 @@ class KosCard extends StatelessWidget {
           borderRadius: BorderRadius.circular(18),
           boxShadow: [
             BoxShadow(
-              color: Colors.black.withOpacity(0.06),
+              color: Colors.black.withValues(alpha: 0.06),
               blurRadius: 14,
               offset: const Offset(0, 4),
             ),
@@ -53,57 +51,65 @@ class KosCard extends StatelessWidget {
             Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                // 1. Gambar Base64 dari Lokal
+                // 1. Gambar Kos
                 ClipRRect(
                   borderRadius: const BorderRadius.vertical(
-                      top: Radius.circular(18)),
+                    top: Radius.circular(18),
+                  ),
                   child: SizedBox(
-                    height: 115,
+                    height: 112,
                     width: double.infinity,
                     child: _buildImageWidget(),
                   ),
                 ),
 
-                // 2. Informasi Detail (Nama, Alamat, Harga)
+                // 2. Informasi Detail (Nama, Alamat, Fasilitas, Harga)
                 Expanded(
                   child: Padding(
-                    padding: const EdgeInsets.all(10),
+                    padding: const EdgeInsets.fromLTRB(10, 9, 10, 10),
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       mainAxisAlignment: MainAxisAlignment.spaceBetween,
                       children: [
-                        Text(
-                          kost.name,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(
-                            fontWeight: FontWeight.w700,
-                            fontSize: 14,
-                            color: Color(0xFF242424),
-                          ),
-                        ),
-                        Row(
+                        Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            const Icon(
-                              Icons.location_on_outlined,
-                              size: 13,
-                              color: Color(0xFF8B95A1),
-                            ),
-                            const SizedBox(width: 3),
-                            Expanded(
-                              child: Text(
-                                kost.address,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: const TextStyle(
-                                  fontSize: 11,
-                                  color: Color(0xFF8B95A1),
-                                ),
+                            Text(
+                              kost.name,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(
+                                fontWeight: FontWeight.w700,
+                                fontSize: 13.5,
+                                color: Color(0xFF242424),
                               ),
                             ),
+                            const SizedBox(height: 3),
+                            Row(
+                              children: [
+                                const Icon(
+                                  Icons.location_on_outlined,
+                                  size: 13,
+                                  color: Color(0xFF8B95A1),
+                                ),
+                                const SizedBox(width: 3),
+                                Expanded(
+                                  child: Text(
+                                    kost.address,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: const TextStyle(
+                                      fontSize: 11,
+                                      color: Color(0xFF8B95A1),
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
+                            const SizedBox(height: 6),
+                            _KosFacilityChips(kost: kost),
                           ],
                         ),
-                        _KosFacilityChips(kost: kost),
                         RichText(
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
@@ -135,6 +141,7 @@ class KosCard extends StatelessWidget {
               ],
             ),
 
+            // Badge Tipe Kos
             Positioned(
               top: 8,
               left: 8,
@@ -158,9 +165,10 @@ class KosCard extends StatelessWidget {
               ),
             ),
 
+            // Badge Sisa Kamar
             if (kost.kamarTersedia > 0)
               Positioned(
-                top: 88,
+                top: 84,
                 left: 8,
                 child: Container(
                   padding: const EdgeInsets.symmetric(
@@ -168,7 +176,7 @@ class KosCard extends StatelessWidget {
                     vertical: 4,
                   ),
                   decoration: BoxDecoration(
-                    color: Colors.white.withOpacity(0.95),
+                    color: Colors.white.withValues(alpha: 0.95),
                     borderRadius: BorderRadius.circular(8),
                   ),
                   child: Text(
@@ -196,31 +204,38 @@ class KosCard extends StatelessWidget {
                 builder: (context, snapshot) {
                   bool isFavorite = false;
                   if (snapshot.hasData && snapshot.data!.exists) {
-                    final data = snapshot.data!.data() as Map<String, dynamic>?;
-                    final List<dynamic> favorites = data?['favorites'] ?? [];
+                    final data =
+                    snapshot.data!.data() as Map<String, dynamic>?;
+                    final List<dynamic> favorites =
+                        data?['favorites'] ?? [];
                     isFavorite = favorites.contains(kost.id);
                   }
 
                   return InkWell(
                     onTap: () {
-                      firestoreService.toggleFavorite(kost.id, isFavorite);
+                      firestoreService.toggleFavorite(
+                        kost.id,
+                        isFavorite,
+                      );
                     },
                     borderRadius: BorderRadius.circular(20),
                     child: Container(
                       padding: const EdgeInsets.all(6),
                       decoration: BoxDecoration(
-                        color: Colors.white.withOpacity(0.85),
+                        color: Colors.white.withValues(alpha: 0.88),
                         shape: BoxShape.circle,
                         boxShadow: [
                           BoxShadow(
-                            color: Colors.black.withOpacity(0.1),
+                            color: Colors.black.withValues(alpha: 0.1),
                             blurRadius: 4,
                             offset: const Offset(0, 2),
                           ),
                         ],
                       ),
                       child: Icon(
-                        isFavorite ? Icons.favorite : Icons.favorite_border,
+                        isFavorite
+                            ? Icons.favorite
+                            : Icons.favorite_border,
                         color: isFavorite ? Colors.red : Colors.grey[700],
                         size: 18,
                       ),
@@ -251,27 +266,21 @@ class KosCard extends StatelessWidget {
     return harga.toString();
   }
 
-  // Widget helper untuk merender Base64 atau gambar standar
   Widget _buildImageWidget() {
     try {
-      // Periksa apakah list gambar tidak kosong
-      // (Catatan: Ganti kost.imageUrls dengan nama properti di KosModel kamu jika menggunakan nama lain, misal kost.images)
       if (kost.images.isNotEmpty) {
-        String imgStr = kost.images.first;
+        final String imgStr = kost.images.first.trim();
 
-        // Jika string mengandung format data:image (Base64)
         if (imgStr.contains('base64,')) {
-          final base64String = imgStr
-              .split(',')
-              .last;
+          final base64String = imgStr.split(',').last.trim();
           final decodedBytes = base64Decode(base64String);
           return Image.memory(
             decodedBytes,
             fit: BoxFit.cover,
             errorBuilder: (context, error, stackTrace) => _errorPlaceholder(),
           );
-        } else {
-          // Jika ternyata berupa URL biasa
+        } else if (imgStr.startsWith('http://') ||
+            imgStr.startsWith('https://')) {
           return Image.network(
             imgStr,
             fit: BoxFit.cover,
@@ -280,7 +289,7 @@ class KosCard extends StatelessWidget {
         }
       }
     } catch (e) {
-      print('Error decoding image: $e');
+      debugPrint('Error decoding image: $e');
     }
     return _errorPlaceholder();
   }
@@ -292,12 +301,13 @@ class KosCard extends StatelessWidget {
     );
   }
 }
-  class _KosFacilityChips extends StatelessWidget {
-    final KosModel kost;
-    const _KosFacilityChips({required this.kost});
 
-    Widget _chip(String text) => Container(
-      constraints: const BoxConstraints(maxWidth: 70),
+class _KosFacilityChips extends StatelessWidget {
+  final KosModel kost;
+  const _KosFacilityChips({required this.kost});
+
+  Widget _chip(String text, {bool shrink = false}) {
+    final child = Container(
       padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 3),
       decoration: BoxDecoration(
         color: const Color(0xFFEAF3FF),
@@ -307,6 +317,7 @@ class KosCard extends StatelessWidget {
         text,
         maxLines: 1,
         overflow: TextOverflow.ellipsis,
+        softWrap: false,
         style: const TextStyle(
           fontSize: 9,
           color: Color(0xFF46566B),
@@ -315,19 +326,29 @@ class KosCard extends StatelessWidget {
       ),
     );
 
-    @override
-    Widget build(BuildContext context) {
-      final all = [...kost.fasilitasKamar, ...kost.fasilitasArea];
-      if (all.isEmpty) return const SizedBox.shrink();
-      final shown = all.take(3).toList();
-      final extra = all.length - shown.length;
-      return Wrap(
-        spacing: 4,
-        runSpacing: 4,
-        children: [
-          for (final f in shown) _chip(f),
-          if (extra > 0) _chip('+$extra'),
-        ],
-      );
+    if (shrink) {
+      return Flexible(child: child);
     }
+    return child;
   }
+
+  @override
+  Widget build(BuildContext context) {
+    final all = [...kost.fasilitasKamar, ...kost.fasilitasArea];
+    if (all.isEmpty) return const SizedBox.shrink();
+
+    // Tampilkan maksimal 1 fasilitas utama + badge sisa agar selalu muat di grid 2 kolom
+    final String firstFacility = all.first;
+    final int remaining = all.length - 1;
+
+    return Row(
+      children: [
+        _chip(firstFacility, shrink: true),
+        if (remaining > 0) ...[
+          const SizedBox(width: 4),
+          _chip('+$remaining'),
+        ],
+      ],
+    );
+  }
+}
