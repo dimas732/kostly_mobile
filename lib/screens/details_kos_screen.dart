@@ -417,6 +417,8 @@ class _DetailScreenState extends State<DetailScreen> {
                     ),
                   ),
                   const SizedBox(height: 22),
+                  _buildFacilities(kost),
+                  const SizedBox(height: 22),
                   KosReviewsSection(
                     kosId: kost.id,
                     kosName: kost.name,
@@ -500,6 +502,241 @@ class _DetailScreenState extends State<DetailScreen> {
             ],
           ),
         ),
+      ),
+    );
+  }
+  IconData _facilityIcon(String name) {
+    final n = name.toLowerCase();
+
+    if (n.contains('kasur') || n.contains('bantal')) {
+      return Icons.bed_outlined;
+    }
+
+    if (n.contains('lemari')) {
+      return Icons.checkroom_outlined;
+    }
+
+    if (n.contains('meja')) {
+      return Icons.desk_outlined;
+    }
+
+    if (n.contains('mandi') ||
+        n.contains('shower') ||
+        n.contains('kloset') ||
+        n.contains('km')) {
+      return Icons.shower_outlined;
+    }
+
+    if (RegExp(r'\bac\b').hasMatch(n)) {
+      return Icons.ac_unit;
+    }
+
+    if (n.contains('wifi') || n.contains('wi-fi')) {
+      return Icons.wifi;
+    }
+
+    if (n.contains('dapur')) {
+      return Icons.countertops_outlined;
+    }
+
+    if (n.contains('kulkas')) {
+      return Icons.kitchen_outlined;
+    }
+
+    if (n.contains('parkir')) {
+      return Icons.two_wheeler;
+    }
+
+    if (n.contains('cctv')) {
+      return Icons.videocam_outlined;
+    }
+
+    if (n.contains('jam malam') || n.contains('kunci')) {
+      return Icons.key_outlined;
+    }
+
+    return Icons.check_circle_outline;
+  }
+
+  String _rp(int amount) {
+    final formatted = amount.toString().replaceAllMapped(
+      RegExp(r'(\d)(?=(\d{3})+$)'),
+          (match) => '${match[1]}.',
+    );
+    return 'Rp $formatted';
+  }
+
+  Widget _specBox(IconData icon, String label, String value) {
+    return Container(
+      padding: const EdgeInsets.all(10),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: Colors.grey.shade200),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Icon(icon, size: 20, color: AppTheme.primaryBlue),
+          const SizedBox(height: 6),
+          Text(
+            label,
+            style: const TextStyle(fontSize: 10, color: Colors.black54),
+          ),
+          const SizedBox(height: 2),
+          Text(
+            value,
+            style: const TextStyle(fontSize: 12, fontWeight: FontWeight.bold),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _facilityGroup(String title, List<String> facilities) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          title,
+          style: const TextStyle(
+            fontSize: 12,
+            fontWeight: FontWeight.w600,
+            color: Colors.black54,
+          ),
+        ),
+        const SizedBox(height: 8),
+        LayoutBuilder(
+          builder: (context, constraints) {
+            final itemWidth = (constraints.maxWidth - 8) / 2;
+            return Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: [
+                for (final name in facilities)
+                  SizedBox(
+                    width: itemWidth,
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 10,
+                        vertical: 12,
+                      ),
+                      decoration: BoxDecoration(
+                        color: const Color(0xFFEAF3FF),
+                        borderRadius: BorderRadius.circular(10),
+                      ),
+                      child: Row(
+                        children: [
+                          Icon(
+                            _facilityIcon(name),
+                            size: 18,
+                            color: AppTheme.primaryBlue,
+                          ),
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: Text(
+                              name,
+                              style: const TextStyle(
+                                fontSize: 12,
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+              ],
+            );
+          },
+        ),
+      ],
+    );
+  }
+
+  Widget _buildFacilities(KosModel kos) {
+    final ukuran = (kos.ukuranKamar ?? '').trim();
+    final kamar = kos.fasilitasKamar;
+    final area = kos.fasilitasArea;
+
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(18),
+        border: Border.all(color: const Color(0xFFE5EAF2)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const Text(
+            'Spesifikasi Kamar',
+            style: TextStyle(
+              fontSize: 16,
+              fontWeight: FontWeight.bold,
+              color: Color(0xFF111827),
+            ),
+          ),
+          const SizedBox(height: 10),
+          Row(
+            children: [
+              Expanded(
+                child: _specBox(
+                  Icons.straighten,
+                  'Ukuran',
+                  ukuran.isEmpty ? '-' : ukuran,
+                ),
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: _specBox(
+                  Icons.bolt,
+                  'Listrik',
+                  kos.includeListrik ? 'Termasuk Sewa' : 'Token Mandiri',
+                ),
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: _specBox(
+                  Icons.water_drop_outlined,
+                  'Air & Sampah',
+                  kos.airCost > 0 ? '${_rp(kos.airCost)}/bln' : 'Termasuk',
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 24),
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              const Text(
+                'Fasilitas Lengkap',
+                style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
+              ),
+              Text(
+                'Semua Aktif',
+                style: TextStyle(
+                  fontSize: 12,
+                  color: AppTheme.primaryBlue,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 10),
+          if (kamar.isNotEmpty)
+            _facilityGroup('Fasilitas Kamar Pribadi', kamar),
+          if (area.isNotEmpty) ...[
+            const SizedBox(height: 12),
+            _facilityGroup('Fasilitas Bersama & Keamanan', area),
+          ],
+          if (kamar.isEmpty && area.isEmpty)
+            const Text(
+              'Belum ada data fasilitas.',
+              style: TextStyle(color: Colors.black54, fontSize: 13),
+            ),
+        ],
       ),
     );
   }
