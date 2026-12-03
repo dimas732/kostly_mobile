@@ -22,7 +22,7 @@ class HomeScreen extends StatefulWidget {
 class _HomeScreenState extends State<HomeScreen> {
   final FirestoreService _firestoreService = FirestoreService();
 
-  // 🔍 Filter pencarian (nama, lokasi, tipe kos, harga)
+  // Filter pencarian (nama, lokasi, tipe kos, harga)
   KosFilter _filter = const KosFilter();
 
   int _selectedBottomNav = 0;
