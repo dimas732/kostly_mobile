@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../core/app_theme.dart';
 import '../models/kos_model.dart';
 
 /// Menyimpan semua pilihan filter pencarian.
@@ -55,9 +56,6 @@ class SearchFilterScreen extends StatefulWidget {
 }
 
 class _SearchFilterScreenState extends State<SearchFilterScreen> {
-  static const Color _blue = Color(0xFF2B8EFF);
-  static const Color _fieldColor = Color(0xFFEBF3FE);
-
   // Riwayat disimpan di memori selama aplikasi hidup.
   static final List<KosFilter> _history = [];
 
@@ -130,6 +128,8 @@ class _SearchFilterScreenState extends State<SearchFilterScreen> {
   }
 
   void _pickType() {
+    final primaryBlue = AppTheme.primaryBlue;
+
     showModalBottomSheet(
       context: context,
       backgroundColor: Colors.white,
@@ -154,7 +154,7 @@ class _SearchFilterScreenState extends State<SearchFilterScreen> {
                     contentPadding: EdgeInsets.zero,
                     title: Text(option),
                     trailing: _type == option
-                        ? const Icon(Icons.check_circle, color: _blue)
+                        ? Icon(Icons.check_circle, color: primaryBlue)
                         : const Icon(Icons.circle_outlined, color: Colors.grey),
                     onTap: () {
                       setState(() => _type = option);
@@ -171,6 +171,7 @@ class _SearchFilterScreenState extends State<SearchFilterScreen> {
 
   void _pickPrice() {
     RangeValues temp = _price;
+    final primaryBlue = AppTheme.primaryBlue;
 
     showModalBottomSheet(
       context: context,
@@ -198,8 +199,8 @@ class _SearchFilterScreenState extends State<SearchFilterScreen> {
                     Text(
                       '${_formatRupiah(temp.start)} - '
                           '${temp.end >= KosFilter.maxPrice ? '${_formatRupiah(KosFilter.maxPrice)}+' : _formatRupiah(temp.end)}',
-                      style: const TextStyle(
-                        color: _blue,
+                      style: TextStyle(
+                        color: primaryBlue,
                         fontWeight: FontWeight.w600,
                       ),
                     ),
@@ -208,7 +209,7 @@ class _SearchFilterScreenState extends State<SearchFilterScreen> {
                       min: 0,
                       max: KosFilter.maxPrice,
                       divisions: 50,
-                      activeColor: _blue,
+                      activeColor: primaryBlue,
                       onChanged: (v) => setSheetState(() => temp = v),
                     ),
                     const SizedBox(height: 8),
@@ -221,7 +222,7 @@ class _SearchFilterScreenState extends State<SearchFilterScreen> {
                           Navigator.pop(ctx);
                         },
                         style: ElevatedButton.styleFrom(
-                          backgroundColor: _blue,
+                          backgroundColor: primaryBlue,
                           elevation: 0,
                           shape: RoundedRectangleBorder(
                             borderRadius: BorderRadius.circular(30),
@@ -248,8 +249,11 @@ class _SearchFilterScreenState extends State<SearchFilterScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final primaryBlue = AppTheme.primaryBlue;
+    final fieldColor = primaryBlue.withValues(alpha: 0.09);
+
     return Scaffold(
-      backgroundColor: Colors.white,
+      backgroundColor: AppTheme.background,
       body: SafeArea(
         child: SingleChildScrollView(
           padding: const EdgeInsets.fromLTRB(20, 8, 20, 24),
@@ -268,10 +272,10 @@ class _SearchFilterScreenState extends State<SearchFilterScreen> {
                   ),
                   TextButton(
                     onPressed: _clearAll,
-                    child: const Text(
+                    child: Text(
                       'Hapus semua',
                       style: TextStyle(
-                        color: _blue,
+                        color: primaryBlue,
                         fontWeight: FontWeight.w600,
                       ),
                     ),
@@ -285,6 +289,7 @@ class _SearchFilterScreenState extends State<SearchFilterScreen> {
                 controller: _queryController,
                 hint: 'Cari nama kos',
                 icon: Icons.search,
+                fieldColor: fieldColor,
               ),
               const SizedBox(height: 14),
 
@@ -293,6 +298,7 @@ class _SearchFilterScreenState extends State<SearchFilterScreen> {
                 controller: _locationController,
                 hint: 'Masukkan kota, kecamatan, atau alamat',
                 icon: Icons.location_on_outlined,
+                fieldColor: fieldColor,
               ),
               const SizedBox(height: 20),
 
@@ -317,7 +323,7 @@ class _SearchFilterScreenState extends State<SearchFilterScreen> {
                 child: ElevatedButton(
                   onPressed: _search,
                   style: ElevatedButton.styleFrom(
-                    backgroundColor: _blue,
+                    backgroundColor: primaryBlue,
                     elevation: 0,
                     shape: RoundedRectangleBorder(
                       borderRadius: BorderRadius.circular(30),
@@ -354,10 +360,10 @@ class _SearchFilterScreenState extends State<SearchFilterScreen> {
                             width: 44,
                             height: 44,
                             decoration: BoxDecoration(
-                              color: _fieldColor,
+                              color: fieldColor,
                               borderRadius: BorderRadius.circular(10),
                             ),
-                            child: const Icon(Icons.history, color: _blue),
+                            child: Icon(Icons.history, color: primaryBlue),
                           ),
                           const SizedBox(width: 14),
                           Expanded(
@@ -384,6 +390,7 @@ class _SearchFilterScreenState extends State<SearchFilterScreen> {
     required TextEditingController controller,
     required String hint,
     required IconData icon,
+    required Color fieldColor,
   }) {
     return TextField(
       controller: controller,
@@ -394,7 +401,7 @@ class _SearchFilterScreenState extends State<SearchFilterScreen> {
         hintStyle: const TextStyle(color: Colors.black38, fontSize: 14),
         prefixIcon: Icon(icon, color: Colors.black45),
         filled: true,
-        fillColor: _fieldColor,
+        fillColor: fieldColor,
         contentPadding: const EdgeInsets.symmetric(vertical: 18),
         border: OutlineInputBorder(
           borderRadius: BorderRadius.circular(14),
