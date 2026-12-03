@@ -1,0 +1,13 @@
+[1mdiff --git a/lib/models/kos_model.dart b/lib/models/kos_model.dart[m
+[1mindex 580951e..083754f 100644[m
+[1m--- a/lib/models/kos_model.dart[m
+[1m+++ b/lib/models/kos_model.dart[m
+[36m@@ -253,5 +253,7 @@[m [mclass KosModel {[m
+       'verification_status': verificationStatus,[m
+       'telegram_notified': telegramNotified,[m
+     };[m
+[32m+[m
+   }[m
+[32m+[m
+ }[m
+\ No newline at end of file[m

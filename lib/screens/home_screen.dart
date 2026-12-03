@@ -1,4 +1,5 @@
 import 'package:firebase_auth/firebase_auth.dart';
+import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
 
 import '../core/app_theme.dart';
@@ -22,10 +23,46 @@ class HomeScreen extends StatefulWidget {
 class _HomeScreenState extends State<HomeScreen> {
   final FirestoreService _firestoreService = FirestoreService();
 
-  // 🔍 Filter pencarian (nama, lokasi, tipe kos, harga)
+  // Filter pencarian (nama, lokasi, tipe kos, harga)
   KosFilter _filter = const KosFilter();
 
   int _selectedBottomNav = 0;
+  late final Future<String> _userNameFuture;
+
+  @override
+  void initState() {
+    super.initState();
+    _userNameFuture = _loadUserName();
+  }
+
+  Future<String> _loadUserName() async {
+    final user = FirebaseAuth.instance.currentUser;
+    if (user == null) return 'Pengguna';
+
+    try {
+      final doc = await FirebaseFirestore.instance
+          .collection('users')
+          .doc(user.uid)
+          .get();
+      final data = doc.data();
+      final firestoreName = (data?['name'] ??
+          data?['nama'] ??
+          data?['fullName'] ??
+          data?['username'] ??
+          '')
+          .toString()
+          .trim();
+      if (firestoreName.isNotEmpty) return firestoreName;
+    } catch (e) {
+      debugPrint('Gagal mengambil nama pengguna: $e');
+    }
+
+    final displayName = user.displayName?.trim() ?? '';
+    if (displayName.isNotEmpty) return displayName;
+
+    final emailName = user.email?.split('@').first.trim() ?? '';
+    return emailName.isNotEmpty ? emailName : 'Pengguna';
+  }
 
   final List<({String label, IconData icon, Color cardBg, Color iconTint})>
   _quickTypes = const [
@@ -558,6 +595,37 @@ class _HomeScreenState extends State<HomeScreen> {
                       ),
                     ],
                   ),
+                  const SizedBox(height: 20),
+                  FutureBuilder<String>(
+                    future: _userNameFuture,
+                    builder: (context, snapshot) {
+                      final name = snapshot.data ?? 'Pengguna';
+                      return Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            'Selamat datang, $name!',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(
+                              color: Colors.white,
+                              fontSize: 20,
+                              fontWeight: FontWeight.w800,
+                            ),
+                          ),
+                          const SizedBox(height: 5),
+                          Text(
+                            'Yuk, temukan kost impianmu!',
+                            style: TextStyle(
+                              color: Colors.white.withValues(alpha: 0.9),
+                              fontSize: 13,
+                              fontWeight: FontWeight.w500,
+                            ),
+                          ),
+                        ],
+                      );
+                    },
+                  ),
                 ],
               ),
             ),
@@ -705,3 +773,5 @@ class _HomeScreenState extends State<HomeScreen> {
     );
   }
 }
+
+// end
