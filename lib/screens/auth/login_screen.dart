@@ -60,7 +60,7 @@ class _LoginScreenState extends State<LoginScreen> {
   Widget build(BuildContext context) {
     return Scaffold(
       body: Container(
-        color: const Color(0xFF38BDF8),
+        color: const Color(0xFF1A82FF),
         child: SafeArea(
           bottom: false,
           child: Column(
